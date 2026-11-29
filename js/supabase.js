@@ -5428,6 +5428,60 @@ async removeTrendRecord(id) {
       return !!visible;
     },
 
+    // ============ 人工印花标记（20261129A） ============
+    // 存于 site_settings.frontend_dims.print_flags：{ 图片地址: 1 | 0 }
+    //   1 = 人工判为「印花款」；0 = 人工判为「纯色款」；未记录 = 沿用按打标结果自动判定。
+    //
+    // 为什么不给打标表加一列：
+    //   渠道归属字典 rank_channel_map、渠道图清单 rank_channel_pics 都放在同一个配置抽屉里，
+    //   这个仓库的既有做法就是「先复用配置列，不等数据库补丁」；手标量级通常几百到几千条，
+    //   与渠道字典同一量级，读写方式保持一致即可。要迁移成独立列也只需改这三个函数。
+    printFlagKey(u) {
+      return String(u || "").trim().split("#")[0].split("?")[0];
+    },
+    async getPrintFlags(force) {
+      const now = Date.now();
+      if (!force && this._pfCache && now - this._pfAt < 30000) return Object.assign({}, this._pfCache);
+      let m = {};
+      try {
+        const { data } = await client.from("site_settings").select("frontend_dims").eq("id", 1).maybeSingle();
+        const d = (data && data.frontend_dims) || {};
+        const raw = d.print_flags;
+        if (raw && typeof raw === "object") {
+          Object.keys(raw).forEach((k) => {
+            const v = raw[k];
+            if (v === 1 || v === true || v === "1") m[k] = 1;
+            else if (v === 0 || v === false || v === "0") m[k] = 0;
+          });
+        }
+      } catch (e) { m = {}; }
+      this._pfCache = m; this._pfAt = now;
+      return Object.assign({}, m);
+    },
+    /* list: [{ url, val }]，val = 1 印花 / 0 纯色 / null 清除人工标记
+       合并写入：只动本次涉及的那几个地址，其余人手标过的原样保留 */
+    async setPrintFlags(list) {
+      const arr = (list || []).filter((x) => x && x.url);
+      if (!arr.length) return 0;
+      const { data, error } = await client.from("site_settings").select("frontend_dims").eq("id", 1).maybeSingle();
+      if (error) throw new Error(errHint(error, "读取印花标记失败"));
+      const dims = Object.assign({}, (data && data.frontend_dims) || {});
+      const map = Object.assign({}, (dims.print_flags || {}));
+      let n = 0;
+      arr.forEach((x) => {
+        const k = this.printFlagKey(x.url);
+        if (!k) return;
+        if (x.val === 1 || x.val === 0) { map[k] = x.val; n++; }
+        else if (Object.prototype.hasOwnProperty.call(map, k)) { delete map[k]; n++; }
+      });
+      dims.print_flags = map;
+      const up = await client
+        .from("site_settings").update({ frontend_dims: dims, updated_at: new Date().toISOString() }).eq("id", 1);
+      if (up.error) throw new Error(errHint(up.error, "保存印花标记失败"));
+      this._pfCache = map; this._pfAt = Date.now();
+      return n;
+    },
+
     // 前台类目「已删除清单」：内置候选清单（config.js 写死）会把删掉的类目又带回来，
     // 用这份清单把被删的名字压住，才能真正删掉。
     async getCatRemoved() {
@@ -5857,6 +5911,7 @@ async removeTrendRecord(id) {
      不清就会把刚删掉的那张再读回来，界面表现就是「删了还在，非要刷新整页才没」。 */
   API.invalidateCaches = function () {
     _chPic = null; _chPicAt = 0;
+    API._pfCache = null; API._pfAt = 0;   /* 20261129A：人工印花标记同样要作废，否则别的标签页标完这里读不到 */
     try { API._rankTruncated = false; } catch (e) { /* 忽略 */ }
     return true;
   };

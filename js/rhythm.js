@@ -67,6 +67,8 @@
   /* 20261103A：图案印花款前台展示开关（后台可关）。
      false = 展示（默认）；true = 有印花图案的款整款不展示，榜单 / 统计 / 报告一起变。 */
   var PRINT_HIDE = false;
+  /* 20261129A：人工印花标记（url → 1 印花 / 0 纯色），优先于自动判定（后台补标结果）。 */
+  var PRINT_FLAGS = {};
   var TAG_KEY = "";          // 已加载的索引对应哪一批图，避免重复请求
   var TAG_BUSY = false;
   /* 20261103G：改为按「这张图核对过了没」记账，不再比整批指纹。
@@ -384,7 +386,7 @@
   }          // { key, items }
   var ITEMS_BY_URL = {};     // 灯箱用：url → 条目
 
-  var BUILD = "20261125A";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261129A";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
 
   /* ---------------- 期次排序 ---------------- */
   function periodKey(p) {
@@ -489,9 +491,18 @@
   /* 一张图是不是「有图案（印花）款」：
      图案类型有图案 / 图案元素有内容 / 二次工艺是图案复制类，任一处命中即算。
      标签还没取到的图一律不隐藏 —— 宁可不藏，也不要把没数据的款误伤掉。 */
+  /* 20261129A：人工标记优先（后台「印花补标」勾过的图） */
+  function manualPrintOf(u) {
+    var k = String(u || "").trim().split("#")[0].split("?")[0];
+    if (!k || !Object.prototype.hasOwnProperty.call(PRINT_FLAGS, k)) return null;
+    return PRINT_FLAGS[k];
+  }
   function itemIsPrint(it) {
     var u = String((it && it.image_url) || "");
     if (!u) return false;
+    var man = manualPrintOf(u);
+    if (man === 1) return true;
+    if (man === 0) return false;
     var t = TAG_INDEX[u] || TAG_INDEX[u.split("?")[0].split("#")[0]];
     if (!t) return false;
     var P = tagArr(t.pattern_tags), E = tagArr(t.element_tags), C = tagArr(t.craft_tags);
@@ -4832,6 +4843,10 @@
     try {
       if (SBX && typeof SBX.getPatternPrintVisible === "function") PRINT_HIDE = (await SBX.getPatternPrintVisible()) === false;
     } catch (e) { PRINT_HIDE = false; }
+    /* 20261129A：人工印花标记（后台补标的结果） */
+    try {
+      if (SBX && typeof SBX.getPrintFlags === "function") PRINT_FLAGS = (await SBX.getPrintFlags()) || {};
+    } catch (e) { PRINT_FLAGS = {}; }
     try { HIDDEN = await SBX.getRankHidden(); } catch (e) { HIDDEN = { sites: [], periods: [] }; }
     HIDDEN = { sites: (HIDDEN && HIDDEN.sites) || [], periods: (HIDDEN && HIDDEN.periods) || [] };
     FACETS.sites = FACETS.sites || [];
@@ -5138,6 +5153,8 @@
       craftIsPrint: craftIsPrint,
       PRINT_HIDE: function () { return PRINT_HIDE; },
       setPrintHide: function (v) { PRINT_HIDE = !!v; },
+      setPrintFlags: function (m) { PRINT_FLAGS = m || {}; },
+      getPrintFlags: function () { return PRINT_FLAGS; },
       hiddenPrintCount: hiddenPrintCount,
       coverageOf: coverageOf,
       visibleItems: function () { return ((CACHE && CACHE.items) || []).filter(function (it) { return hitTagsRaw(it) && printOk(it); }); }

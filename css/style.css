@@ -7951,3 +7951,96 @@ body.front[data-img-size="l"] .mv-card-meta { font-size: 13px; padding: 9px 12px
 .mrg-seg-btn:hover { color: var(--txt); border-color: #cfc7b8; }
 .mrg-seg-btn.active { background: var(--txt); color: #fff; border-color: var(--txt); }
 .mrg-sync-tip { margin-top: 8px; line-height: 1.75; letter-spacing: 0; text-transform: none; color: var(--sub); }
+
+/* ============================================================================
+ * 20261129A · 印花人工标记 · 核对池（导入预览 / 后台补标共用）
+ * ----------------------------------------------------------------------------
+ * 一处样式同时服务两个入口：导入前的「预览池」与后台的「印花补标」面板。
+ * 缩略图走 imgThumb（约 25KB），几百张一屏也不至于把带宽打满。
+ * ==========================================================================*/
+.pf-host { margin-top: 12px; }
+.pf-pool {
+  border: 1px solid #e6e2d8; border-radius: 8px; background: #fdfdfb;
+  padding: 10px 12px 12px; margin-top: 10px;
+}
+.pf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pf-title { font-size: 14px; }
+.pf-stat { font-size: 12px; color: #8a8474; }
+.pf-hint {
+  margin: 6px 0 8px; font-size: 12px; line-height: 1.75; color: #6f6a5e;
+  background: #f7f5ee; border-left: 3px solid #d8cfae; padding: 7px 9px; border-radius: 4px;
+}
+.pf-toolbar, .pf-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.pf-toolbar input[type="search"] {
+  flex: 1 1 200px; min-width: 160px; padding: 6px 9px; font-size: 13px;
+  border: 1px solid #ddd8cc; border-radius: 6px; background: #fff;
+}
+.pf-toolbar select, .pf-per {
+  padding: 6px 8px; font-size: 13px; border: 1px solid #ddd8cc; border-radius: 6px; background: #fff;
+}
+.pf-actions { border-top: 1px dashed #e6e2d8; padding-top: 8px; }
+.pf-selinfo { font-size: 12px; color: #8a8474; margin-left: 4px; }
+
+/* 分组行：组名 + 全选本组 */
+.pf-grow {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 10px 0 6px; padding: 4px 2px; border-bottom: 1px solid #eee9dd;
+}
+.pf-gname { font-size: 13px; font-weight: 600; color: #4a4640; }
+.pf-gname i { font-style: normal; font-weight: 400; font-size: 12px; color: #9a948a; margin-left: 4px; }
+
+/* 图格：固定列数，窄屏自动掉列，图幅一致不走形 */
+.pf-grid {
+  /* 图格宽度用 clamp 自适应：窄屏自动变窄、列数随之变多，不依赖媒体查询
+     （全站统一规则的约定是「排在所有断点查询之后」，所以这里不再新增断点查询） */
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(84px, 9vw, 120px), 1fr)); gap: 8px;
+}
+.pf-card {
+  position: relative; border: 2px solid transparent; border-radius: 8px; overflow: hidden;
+  background: #f2efe8; cursor: pointer; transition: border-color .12s, box-shadow .12s;
+}
+.pf-card:hover { border-color: #cfc7b8; }
+.pf-card.is-sel { border-color: #1f7a4d; box-shadow: 0 0 0 2px rgba(31,122,77,.15); }
+.pf-card img { display: block; width: 100%; aspect-ratio: var(--img-ratio); object-fit: cover; background: #eceae3; }
+.pf-chk {
+  position: absolute; left: 4px; top: 4px; width: 18px; height: 18px; border-radius: 50%;
+  background: rgba(255,255,255,.86); border: 1px solid #c9c3b4; color: #1f7a4d;
+  font-size: 12px; line-height: 16px; text-align: center; font-weight: 700;
+}
+.pf-card.is-sel .pf-chk { background: #1f7a4d; color: #fff; border-color: #1f7a4d; }
+/* 状态角标：人工优先，其次自动，未打标单独一色 */
+.pf-chip {
+  position: absolute; right: 4px; top: 4px; padding: 1px 5px; border-radius: 4px;
+  font-size: 10px; line-height: 1.6; color: #fff; letter-spacing: 0;
+}
+.pf-chip.is-man-p { background: #c02c2c; }
+.pf-chip.is-man-s { background: #2f6fb5; }
+.pf-chip.is-auto-p { background: rgba(192,44,44,.72); }
+.pf-chip.is-auto-s { background: rgba(47,111,181,.62); }
+.pf-chip.is-none { background: rgba(120,116,106,.7); }
+.pf-cap {
+  display: block; padding: 3px 5px 4px; font-size: 11px; color: #6f6a5e;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pf-pager {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e6e2d8; font-size: 12px; color: #8a8474;
+}
+.pf-pager > span:first-child { margin-right: auto; }
+.pf-empty {
+  padding: 22px 12px; text-align: center; font-size: 13px; color: #9a948a;
+  background: #f7f5ee; border-radius: 6px;
+}
+
+/* 印花补标面板的筛选项条 */
+.pf-filters {
+  display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;
+  padding: 10px 12px; margin: 6px 0 8px; background: #f9f7f1;
+  border: 1px solid #e6e2d8; border-radius: 8px;
+}
+.pf-filters label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #4a4640; }
+.pf-filters select {
+  padding: 5px 8px; font-size: 13px; border: 1px solid #ddd8cc; border-radius: 6px; background: #fff;
+}

@@ -45,7 +45,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261125A";
+  var BUILD = "20261129A";
 
   var LABELS = {
     rank: "趋势上升榜",

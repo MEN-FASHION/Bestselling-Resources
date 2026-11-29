@@ -901,6 +901,22 @@
     }
     const btn = $("#rank-import");
     if (btn) btn.disabled = rows.length === 0;
+
+    /* 20261129A：导入预览 · 印花核对池。
+       以前「隐藏印花款」只能靠打标结果自动判定，没打标的判不出来、打错的也改不动；
+       这里在导入前就能把印花款圈出来（标记按图片地址存，导入后一直生效）。 */
+    try {
+      if (window.PrintFlag && typeof window.PrintFlag.mountImportPool === "function") {
+        const poolEl = $("#rank-print-pool");
+        if (poolEl) {
+          window.PrintFlag.mountImportPool(poolEl, rows, {
+            title: "导入预览 · 印花核对池（本轮 " + rows.length + " 行）",
+            categoryOverride: pickedCat || "",
+            per: 120
+          });
+        }
+      }
+    } catch (e) { /* 核对池异常不影响导入本身 */ }
   }
 
   /* ---------- 期次选择（周度/月度 + 日历） ---------- */
@@ -1305,6 +1321,11 @@
       $("#rank-file").value = "";
       $("#rank-file-tip").textContent = "";
       $("#rank-preview").innerHTML = "";
+      /* 20261129A：导入完成，核对池一并清空（标记已经按图片地址存下了，不用留在这里） */
+      try {
+        const _pool = $("#rank-print-pool");
+        if (_pool && _pool.__pfPool) _pool.__pfPool.clear();
+      } catch (e) { /* 忽略 */ }
       await loadRankBatches();
     } catch (e) {
       sbToast("导入失败：" + ((e && e.message) || "请重试"), false);

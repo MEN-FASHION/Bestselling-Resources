@@ -668,6 +668,21 @@
     }
     const btn = $("#rm-import");
     if (btn) btn.disabled = rows.length === 0;
+
+    /* 20261129A：导入预览 · 印花核对池（与趋势上升榜同一套控件） */
+    try {
+      if (window.PrintFlag && typeof window.PrintFlag.mountImportPool === "function") {
+        const poolEl = $("#rm-print-pool");
+        if (poolEl) {
+          const picked = ($("#rm-cat") && $("#rm-cat").value || "").trim();
+          window.PrintFlag.mountImportPool(poolEl, rows, {
+            title: "导入预览 · 印花核对池（本轮 " + rows.length + " 行）",
+            categoryOverride: picked,
+            per: 120
+          });
+        }
+      }
+    } catch (e) { /* 核对池异常不影响导入本身 */ }
   }
 
   /* ---------- 期次选择（周度/月度 + 日历） ---------- */
@@ -932,6 +947,11 @@
       $("#rm-file").value = "";
       $("#rm-file-tip").textContent = "";
       $("#rm-preview").innerHTML = "";
+      /* 20261129A：导入完成，核对池清空（标记已按图片地址存下） */
+      try {
+        const _pool = $("#rm-print-pool");
+        if (_pool && _pool.__pfPool) _pool.__pfPool.clear();
+      } catch (e) { /* 忽略 */ }
       await loadRankBatches();
       /* 20261113P：和历史数据核对一次 —— 覆盖只清「本期次 · 本类目」，
          同期别的类目会留在前台，以前没有任何提示，看起来像「选了类目没生效」。 */

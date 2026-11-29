@@ -56,6 +56,7 @@ const PANEL_ZONE = {
   "notice-card": "notice",
   "super-card": "super",
   "backup-card": "super",   // 版本恢复：仅超管
+  "printflag-card": "",     // 印花补标：任一管理员可进入（与趋势上升榜同口径，图上圈印花不改他人数据）
 };
 
 const isSuper = () => currentRole === "super_admin";
@@ -285,6 +286,10 @@ function switchPanel(target) {
     /* 数据统计（20261114L）：首次进入才渲染页签与取数，之后按页签各自缓存 */
     if (target === "uploaddash-card" && window.UploadDash && typeof window.UploadDash.enter === "function") {
       window.UploadDash.enter();
+    }
+    /* 印花补标（20261129A）：首次进入才挂核对池与筛选项，避免一进后台就多一次请求 */
+    if (target === "printflag-card" && window.PrintFlagAdmin && typeof window.PrintFlagAdmin.init === "function") {
+      window.PrintFlagAdmin.init();
     }
     if (target === "trend-card") { loadTrendList(); }
     if (target === "recruit-card") { loadRecruitList(); loadRecruitCatPicker(); loadRecruitCatSettings(); if (typeof window.loadRecruitDashStats === "function") window.loadRecruitDashStats(); }
