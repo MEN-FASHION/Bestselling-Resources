@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>视觉与趋势管理系统</title>
-<link rel="stylesheet" href="css/style.css?v=20261129C">
-<link rel="stylesheet" href="vendor/quill.snow.css?v=20261129C">
+<link rel="stylesheet" href="css/style.css?v=20261129G">
+<link rel="stylesheet" href="vendor/quill.snow.css?v=20261129G">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
     /* ==== 后台营销时间轴 自包含兜底样式 ==== */
@@ -1000,19 +1000,19 @@
             <button id="rank-import" class="btn-primary" type="button" disabled>导入榜单</button>
             <button id="rank-undo" class="btn-ghost small" type="button" style="display:none">撤销本次导入</button>
           </div>
+          <!-- 20261129G：人工印花标挪到「导入榜单」按钮正下方（原来在预览统计之后，要往下翻很久才看到） -->
+          <div id="rank-print-launch" class="pf-launch pf-launch-near" style="display:none">
+            <span class="pf-launch-label">人工印花标</span>
+            <button id="rank-print-open" class="btn-ghost small" type="button">圈出印花款</button>
+            <button type="button" class="btn-ghost small pp-open" data-zone="rank" title="选类目 / 期次，把以前传过的图读出来逐张核对">往期补标</button>
+            <span id="rank-print-tip" class="pf-launch-tip"></span>
+          </div>
+          <div id="rank-print-pool" class="pf-host" style="display:none"></div>
           <div id="rank-undo-tip" class="rank-file-tip"></div>
           <div id="rank-file-tip" class="rank-file-tip"></div>
           <!-- 20261113P：本次到底写进哪个类目，一眼可见、随选择实时刷新 -->
           <div id="rank-slot-echo" style="display:none"></div>
           <div id="rank-preview" class="rank-preview"></div>
-          <!-- 20261129A：导入预览 · 印花核对池
-               点按钮弹窗打开（以前直接铺在下方，一解析就把页面拉得很长、导入按钮被推到屏幕外）。
-               弹窗尺寸自动跟随屏幕，图格随窗口宽度重排；右下角可手动拖大小。 -->
-          <div id="rank-print-launch" class="pf-launch" style="display:none">
-            <button id="rank-print-open" class="btn-ghost small" type="button">圈出印花款</button>
-            <span id="rank-print-tip" class="pf-launch-tip"></span>
-          </div>
-          <div id="rank-print-pool" class="pf-host" style="display:none"></div>
           <!-- 20261113P：导入后核对「这几个期次里还有哪些其它类目」，并提供一次性清理 -->
           <div id="rank-cat-alert" style="display:none"></div>
         </section>
@@ -1216,14 +1216,16 @@
             <input id="rm-file" type="file" accept=".xlsx,.xls,.csv">
             <button id="rm-import" class="btn-primary" type="button" disabled>导入榜单</button>
           </div>
-          <div id="rm-file-tip" class="rank-file-tip"></div>
-          <div id="rm-preview" class="rank-preview"></div>
-          <!-- 20261129A：导入预览 · 印花核对池（上新节奏同样一份，同样点按钮弹窗打开） -->
-          <div id="rm-print-launch" class="pf-launch" style="display:none">
+          <!-- 20261129G：人工印花标挪到「导入榜单」按钮正下方（与趋势上升榜一致） -->
+          <div id="rm-print-launch" class="pf-launch pf-launch-near" style="display:none">
+            <span class="pf-launch-label">人工印花标</span>
             <button id="rm-print-open" class="btn-ghost small" type="button">圈出印花款</button>
+            <button type="button" class="btn-ghost small pp-open" data-zone="rhythm" title="选类目 / 期次，把以前传过的图读出来逐张核对">往期补标</button>
             <span id="rm-print-tip" class="pf-launch-tip"></span>
           </div>
           <div id="rm-print-pool" class="pf-host" style="display:none"></div>
+          <div id="rm-file-tip" class="rank-file-tip"></div>
+          <div id="rm-preview" class="rank-preview"></div>
           <!-- 20261113P：导完核对「这个期次里还有哪些其它类目」，并提供一次性清理 -->
           <div id="rm-cat-alert" style="display:none"></div>
         </section>
@@ -1820,56 +1822,57 @@
     </div>
   </div>
 
-  <script src="vendor/supabase.js?v=20261129C"></script>
-  <script src="vendor/quill.js?v=20261129C"></script>
-  <script src="vendor/xlsx.full.min.js?v=20261129C"></script>
-  <script src="vendor/jszip.min.js?v=20261129C"></script>
-  <script src="vendor/qrcode.min.js?v=20261129C"></script>
-  <script src="js/site-norm.js?v=20261129C"></script>
-  <script src="js/config.js?v=20261129C"></script>
-  <script src="js/supabase.js?v=20261129C"></script>
-  <script src="js/data-sync.js?v=20261129C"></script>
-  <script src="js/print-flag.js?v=20261129C"></script>
-  <script src="js/imgfast.js?v=20261129C"></script>
+  <script src="vendor/supabase.js?v=20261129G"></script>
+  <script src="vendor/quill.js?v=20261129G"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261129G"></script>
+  <script src="vendor/jszip.min.js?v=20261129G"></script>
+  <script src="vendor/qrcode.min.js?v=20261129G"></script>
+  <script src="js/site-norm.js?v=20261129G"></script>
+  <script src="js/config.js?v=20261129G"></script>
+  <script src="js/supabase.js?v=20261129G"></script>
+  <script src="js/data-sync.js?v=20261129G"></script>
+  <script src="js/print-flag.js?v=20261129G"></script>
+  <script src="js/print-past.js?v=20261129G"></script>
+  <script src="js/imgfast.js?v=20261129G"></script>
   <!-- 后台脚本：按模块拆分（顺序不可调整，共享状态按加载顺序初始化） -->
-  <script src="js/admin-dialog.js?v=20261129C"></script>
+  <script src="js/admin-dialog.js?v=20261129G"></script>
   <!-- 图墙上「悬停一键搜同款」：后台图墙与打标大图同样可用 -->
-  <script src="js/find-similar.js?v=20261129C"></script>
-  <script src="js/admin.js?v=20261129C"></script>
-  <script src="js/admin-images.js?v=20261129C"></script>
-  <script src="js/rank-enums.js?v=20261129C"></script>
-  <script src="js/imageexport.js?v=20261129C"></script>
-  <script src="js/admin-imageimport.js?v=20261129C"></script>
-  <script src="js/admin-movement.js?v=20261129C"></script>
-  <script src="js/admin-smart.js?v=20261129C"></script>
-  <script src="js/admin-trend.js?v=20261129C"></script>
-  <script src="js/admin-notice.js?v=20261129C"></script>
-  <script src="js/marketing-data.js?v=20261129C"></script>
-  <script src="js/admin-festival.js?v=20261129C"></script>
-  <script src="js/admin-tasks.js?v=20261129C"></script>
-  <script src="js/admin-bestseller.js?v=20261129C"></script>
-  <script src="js/ipgeo.js?v=20261129C"></script>
-  <script src="js/upload-owner.js?v=20261129C"></script>
-  <script src="js/admin-perm.js?v=20261129C"></script>
-  <script src="js/admin-pool.js?v=20261129C"></script>
-  <script src="js/rankexport.js?v=20261129C"></script>
-  <script src="js/admin-rankimport.js?v=20261129C"></script>
-<script src="js/mindmap.js?v=20261129C"></script>
-  <script src="js/flowchart.js?v=20261129C"></script>
-  <script src="js/gantt.js?v=20261129C"></script>
-<script src="js/admin-tools.js?v=20261129C"></script>
-<script src="js/admin-channelzone.js?v=20261129C"></script>
-<script src="js/admin-compare.js?v=20261129C"></script>
-  <script src="js/rank-cat-norm.js?v=20261129C"></script>
-<script src="js/rank-period-norm.js?v=20261129C"></script>
-  <script src="js/rhythm-calc.js?v=20261129C"></script>
+  <script src="js/find-similar.js?v=20261129G"></script>
+  <script src="js/admin.js?v=20261129G"></script>
+  <script src="js/admin-images.js?v=20261129G"></script>
+  <script src="js/rank-enums.js?v=20261129G"></script>
+  <script src="js/imageexport.js?v=20261129G"></script>
+  <script src="js/admin-imageimport.js?v=20261129G"></script>
+  <script src="js/admin-movement.js?v=20261129G"></script>
+  <script src="js/admin-smart.js?v=20261129G"></script>
+  <script src="js/admin-trend.js?v=20261129G"></script>
+  <script src="js/admin-notice.js?v=20261129G"></script>
+  <script src="js/marketing-data.js?v=20261129G"></script>
+  <script src="js/admin-festival.js?v=20261129G"></script>
+  <script src="js/admin-tasks.js?v=20261129G"></script>
+  <script src="js/admin-bestseller.js?v=20261129G"></script>
+  <script src="js/ipgeo.js?v=20261129G"></script>
+  <script src="js/upload-owner.js?v=20261129G"></script>
+  <script src="js/admin-perm.js?v=20261129G"></script>
+  <script src="js/admin-pool.js?v=20261129G"></script>
+  <script src="js/rankexport.js?v=20261129G"></script>
+  <script src="js/admin-rankimport.js?v=20261129G"></script>
+<script src="js/mindmap.js?v=20261129G"></script>
+  <script src="js/flowchart.js?v=20261129G"></script>
+  <script src="js/gantt.js?v=20261129G"></script>
+<script src="js/admin-tools.js?v=20261129G"></script>
+<script src="js/admin-channelzone.js?v=20261129G"></script>
+<script src="js/admin-compare.js?v=20261129G"></script>
+  <script src="js/rank-cat-norm.js?v=20261129G"></script>
+<script src="js/rank-period-norm.js?v=20261129G"></script>
+  <script src="js/rhythm-calc.js?v=20261129G"></script>
   <!-- 长列表分页（20261115B）：已上传记录 / 期次清单按页画，页面不再被撑得很长 -->
-  <script src="js/pager.js?v=20261129C"></script>
-  <script src="js/admin-rank.js?v=20261129C"></script>
-  <script src="js/admin-rhythm.js?v=20261129C"></script>
-  <script src="js/admin-printflag.js?v=20261129C"></script>
-  <script src="js/admin-backup.js?v=20261129C"></script>
-  <script src="js/upload-dash.js?v=20261129C"></script>
+  <script src="js/pager.js?v=20261129G"></script>
+  <script src="js/admin-rank.js?v=20261129G"></script>
+  <script src="js/admin-rhythm.js?v=20261129G"></script>
+  <script src="js/admin-printflag.js?v=20261129G"></script>
+  <script src="js/admin-backup.js?v=20261129G"></script>
+  <script src="js/upload-dash.js?v=20261129G"></script>
 
   <!-- 营销日历 · 微信分享二维码弹窗 -->
   <div class="mk-share-mask hidden" id="mk-share-mask">
@@ -1931,6 +1934,6 @@
       </div>
     </div>
   </div>
-  <script src="js/ui-dialog.js?v=20261129C"></script>
+  <script src="js/ui-dialog.js?v=20261129G"></script>
 </body>
 </html>

@@ -171,7 +171,9 @@
 
     var st = {
       images: [], sel: {}, q: "", filter: "all", group: "", page: 1, per: Math.max(24, o.per || 120),
-      busy: false, loading: 0
+      busy: false, loading: 0,
+      /* 20261129E：本次会话累计标记张数、刚标记成功的图（闪烁提示用） */
+      saved: 0, just: {}
     };
 
     el.classList.add("pf-pool");
@@ -254,7 +256,8 @@
       var list = filtered();
       var c = counts();
       statEl.textContent = "共 " + st.images.length + " 张 · 人工印花 " + c.manP + " · 人工纯色 " + c.manS
-        + " · 自动印花 " + c.autoP + " · 自动纯色 " + c.autoS + (c.none ? " · 未打标 " + c.none : "");
+        + " · 自动印花 " + c.autoP + " · 自动纯色 " + c.autoS + (c.none ? " · 未打标 " + c.none : "")
+        + (st.saved ? " · 本次已标记 " + st.saved + " 张" : "");
       var n = selCount();
       selEl.textContent = n ? ("已选 " + n + " 张") : "未选择（点图选择，或用上面的全选）";
       btnP.disabled = btnS.disabled = btnC.disabled = !n || st.busy;
@@ -309,7 +312,7 @@
           var lb = labelOf(r);
           var on = !!st.sel[r.url];
           var src = window.imgThumb ? window.imgThumb(r.url, 240) : r.url;
-          html += '<div class="pf-card' + (on ? " is-sel" : "") + '" data-u="' + esc(r.url) + '" data-i="' + (start + i) + '">'
+          html += '<div class="pf-card' + (on ? " is-sel" : "") + (st.just[r.url] ? " just-marked" : "") + '" data-u="' + esc(r.url) + '" data-i="' + (start + i) + '">'
             + '<span class="pf-chk">' + (on ? "✓" : "") + '</span>'
             + '<img loading="lazy" decoding="async" src="' + esc(src) + '" alt="">'
             + '<span class="pf-chip ' + lb.cls + '">' + lb.txt + '</span>'
@@ -405,23 +408,109 @@
       render();
     });
 
+    /* ---------- 屏幕中央的大提示（20261129E） ----------
+       原来只弹右下角小 toast，点完「标记为印花」几乎没感觉；
+       现在改成屏幕正中的卡片 + 图标 + 撤回按钮，看得见、能反悔。 */
+    var doneEl = null, doneTimer = null;
+    function bigToast(title, sub, undoFn, bad) {
+      if (!doneEl) {
+        doneEl = document.createElement("div");
+        doneEl.className = "pf-done-mask";
+        document.body.appendChild(doneEl);
+        doneEl.addEventListener("click", function (e) {
+          if (e.target === doneEl) hideBig();
+        });
+      }
+      doneEl.innerHTML = '<div class="pf-done' + (bad ? " is-bad" : "") + '">'
+        + '<span class="pf-done-ico">' + (bad ? "!" : "✓") + '</span>'
+        + '<div class="pf-done-txt"><b></b><i></i></div>'
+        + (undoFn ? '<button type="button" class="btn-ghost small pf-done-undo">撤回</button>' : '')
+        + '</div>';
+      var b = qIn(doneEl, ".pf-done-txt b"), i = qIn(doneEl, ".pf-done-txt i");
+      if (b) b.textContent = title;
+      if (i) i.textContent = sub || "";
+      doneEl.style.display = "flex";
+      if (doneTimer) clearTimeout(doneTimer);
+      var ub = qIn(doneEl, ".pf-done-undo");
+      if (ub) ub.addEventListener("click", function (ev) {
+        if (ev && ev.stopPropagation) ev.stopPropagation();
+        hideBig();
+        if (undoFn) undoFn();
+      });
+      doneTimer = setTimeout(hideBig, undoFn ? 6000 : 2400);
+    }
+    function hideBig() {
+      if (doneEl) doneEl.style.display = "none";
+      if (doneTimer) { clearTimeout(doneTimer); doneTimer = null; }
+    }
+
+    function flashBtn(btn, txt, cls, ms, restoreTxt) {
+      if (!btn) return;
+      btn.textContent = txt;
+      btn.classList.add(cls);
+      setTimeout(function () {
+        btn.classList.remove(cls);
+        btn.textContent = restoreTxt || "标记为印花";
+        try { render(); } catch (e) { /* 忽略 */ }
+      }, ms || 1600);
+    }
+
     async function doMark(val) {
       if (st.busy) return;
+      var btn = val === 1 ? btnP : (val === 0 ? btnS : btnC);
       var urls = selUrls();
-      if (!urls.length) return;
+      if (!urls.length) {
+        bigToast("还没选图", "先点图片选中要标的款，或用「全选本页」", null, true);
+        return;
+      }
       var entries = diffEntries(urls, val);
-      if (!entries.length) { toast("选中的图已经是这个状态了，没有要改的"); return; }
-      st.busy = true; render();
+      if (!entries.length) {
+        bigToast("不用改", "选中的图已经是这个状态了", null, true);
+        return;
+      }
+      /* 记下这批图改动前的人工值，供「撤回」用 */
+      var undoEntries = entries.map(function (e) {
+        var p = manualOf(e.url);
+        return { url: e.url, val: (p === 1 || p === 0) ? p : null };
+      });
       var btnTxt = val === 1 ? "标记为印花" : (val === 0 ? "标记为纯色" : "清除人工标记");
+      var oldTxt = btn ? btn.textContent : "";
+      st.busy = true;
+      if (btn) { btn.textContent = "保存中…"; btn.classList.add("is-saving"); }
+      render();
       try {
         var n = await mark(entries);
-        toast(btnTxt + "：" + n + " 张已保存（人工标记优先于自动判定）", true);
+        st.busy = false;
+        st.saved += entries.length;
+        /* 标记成功：清空选择、给刚标的图打闪烁、记下「刚标记」的时间戳 */
+        st.just = {};
+        entries.forEach(function (e) { st.just[e.url] = Date.now(); });
+        st.sel = {};
+        render();
+        if (btn) { btn.classList.remove("is-saving"); flashBtn(btn, "✓ 已保存 " + n + " 张", "is-ok", 1800, btnTxt); }
+        bigToast(
+          btnTxt.replace("标记为", "已标记为") + " " + n + " 张",
+          "已保存到人工标记（优先级高于自动判定）· 本次共标记 " + st.saved + " 张",
+          function () {
+            Promise.resolve(mark(undoEntries)).then(function () {
+              st.saved = Math.max(0, st.saved - entries.length);
+              st.just = {};
+              render();
+              bigToast("已撤回", "这 " + entries.length + " 张已恢复成标记前的状态");
+            }).catch(function () {
+              bigToast("撤回失败", "请稍后再试", null, true);
+            });
+          }
+        );
         if (typeof o.onChange === "function") { try { o.onChange(entries); } catch (e) { /* 忽略 */ } }
       } catch (err) {
+        st.busy = false;
+        if (btn) { btn.classList.remove("is-saving"); btn.textContent = oldTxt || "标记为印花"; }
+        render();
+        bigToast("保存失败", (err && err.message) || "网络或权限问题，请重试", null, true);
         toast("保存失败：" + ((err && err.message) || "请重试"), false);
       }
-      st.busy = false;
-      render();
+      setTimeout(function () { st.just = {}; try { render(); } catch (e) { /* 忽略 */ } }, 2000);
     }
     btnP.addEventListener("click", function () { doMark(1); });
     btnS.addEventListener("click", function () { doMark(0); });
@@ -499,7 +588,7 @@
     }
     if (rec.tip) {
       rec.tip.textContent = n
-        ? "导入前先圈出含印花图案的款（弹窗操作），标完再点导入；标记按图片地址存，导入后一直生效。"
+        ? "导入前先圈出含印花图案的款（弹窗操作），标完再点导入；标记按图片地址存，导入后一直生效。以前的图要补标，点「往期补标」。"
         : "";
     }
   }
@@ -695,6 +784,26 @@
       return;
     }
     if (host && host.__pfPool) host.__pfPool.clear();
+  }
+
+  /* 20261129E：任意位置放一个 .pf-goto-printflag 按钮，点它直接跳到「印花补标」面板，
+     用来给以前传过的图做人工补标。 */
+  if (document.addEventListener) {
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      var b = t && t.closest ? t.closest(".pf-goto-printflag") : null;
+      if (!b) return;
+      if (e.preventDefault) e.preventDefault();
+      /* 跳过去之前先把核对池弹窗关掉，别挡着面板 */
+      Object.keys(POOLS).forEach(function (k) { if (isOpen(POOLS[k])) closeModal(POOLS[k]); });
+      var nav = document.querySelector('.nav-item[data-target="printflag-card"]');
+      if (!nav) return;
+      if (nav.click) nav.click();
+      else nav.dispatchEvent(new Event("click", { bubbles: true }));
+      try {
+        if (window.PrintFlagAdmin && window.PrintFlagAdmin.init) window.PrintFlagAdmin.init();
+      } catch (err) { /* 忽略 */ }
+    });
   }
 
   window.PrintFlag = {

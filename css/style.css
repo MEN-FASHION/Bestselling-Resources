@@ -8043,6 +8043,60 @@ body.front[data-img-size="l"] .mv-card-meta { font-size: 13px; padding: 9px 12px
  * ==========================================================================*/
 .pf-launch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; }
 .pf-launch-tip { font-size: 12px; color: #8a8474; line-height: 1.7; }
+/* 20261129D：贴在上传 / 导入按钮那一行下面，标记更醒目 */
+.pf-launch-near { margin: 6px 0 4px; padding: 6px 10px; border: 1px dashed #d9d2c2; border-radius: 8px; background: #fbfaf7; }
+.pf-launch-label { font-size: 12px; font-weight: 600; color: #6f6a5c; letter-spacing: .5px; }
+.pf-launch-near .pf-launch-tip { color: #918b7c; }
+
+/* ===== 20261129E：标记结果 · 屏幕中央大提示 + 图片闪烁 ===== */
+.pf-done-mask {
+  position: fixed; inset: 0; z-index: 9700;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
+.pf-done {
+  pointer-events: auto; display: flex; align-items: center; gap: 14px;
+  background: #fff; border: 1px solid #e6e0d2; border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(20, 18, 12, .22);
+  padding: 20px 26px; min-width: 300px; max-width: min(600px, 92vw);
+  animation: pfDoneIn .22s ease-out;
+}
+.pf-done-ico {
+  width: 42px; height: 42px; border-radius: 50%; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; font-weight: 700; color: #fff; background: #2ea36a;
+}
+.pf-done.is-bad .pf-done-ico { background: #d64545; }
+.pf-done-txt { display: flex; flex-direction: column; line-height: 1.5; min-width: 0; }
+.pf-done-txt b { font-size: 19px; color: #26241e; font-weight: 700; }
+.pf-done-txt i { font-style: normal; font-size: 12.5px; color: #8a8474; }
+.pf-done-undo { flex: 0 0 auto; margin-left: 6px; }
+@keyframes pfDoneIn { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+
+.pf-card.just-marked { outline: 3px solid #2ea36a; outline-offset: -3px; animation: pfFlash .9s ease-out; }
+@keyframes pfFlash {
+  0% { box-shadow: 0 0 0 0 rgba(46, 163, 106, .55); }
+  100% { box-shadow: 0 0 0 16px rgba(46, 163, 106, 0); }
+}
+.pf-actions button.is-saving { opacity: .65; }
+.pf-actions button.is-ok { background: #e8f6ee; border-color: #2ea36a; color: #1f7a4d; }
+.pf-actions button.is-bad { background: #fdecec; border-color: #d64545; color: #b32d2d; }
+
+/* ===== 20261129G：往期补标 · 筛选小窗 ===== */
+.pp-modal { width: min(660px, 92vw); height: auto; max-height: calc(100vh - 64px); }
+.pp-modal .pf-modal-body { display: block; overflow: auto; }
+.pp-filters {
+  display: grid; gap: 10px; margin: 10px 0 6px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.pp-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #6f6a5c; }
+.pp-filters select, .pp-filters input {
+  padding: 7px 9px; font-size: 13px; border: 1px solid #ddd8cc; border-radius: 6px; background: #fff;
+}
+.pp-filters input[readonly] { background: #f7f5ee; color: #6f6a5c; }
+.pp-tip { font-size: 12px; color: #8a8474; min-height: 18px; margin: 2px 0 8px; line-height: 1.7; }
+.pp-act { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 10px; border-top: 1px dashed #e6e2d8; }
+.pp-hinttxt { font-size: 12px; color: #9a948a; }
 
 body.pf-modal-open { overflow: hidden; }
 
@@ -8066,14 +8120,38 @@ body.pf-modal-open { overflow: hidden; }
 .pf-modal-title { font-size: 15px; }
 .pf-modal-sub { font-size: 12px; color: #8a8474; }
 .pf-modal-act { margin-left: auto; display: flex; gap: 8px; flex: 0 0 auto; }
-.pf-modal-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px 16px; }
+/* 20261129F：弹窗内改为「头部固定 + 只有图片网格滚动」——
+   原来整个 body 一起滚，往下翻图时统计、搜索、标记按钮全被滚走，要改标记得先滚回顶部。 */
+.pf-modal-body {
+  flex: 1 1 auto; min-height: 0; overflow: hidden;
+  padding: 12px 14px 16px;
+  display: flex; flex-direction: column;
+}
+.pf-modal-body .pf-pool { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.pf-modal-body .pf-head,
+.pf-modal-body .pf-hint,
+.pf-modal-body .pf-toolbar,
+.pf-modal-body .pf-actions,
+.pf-modal-body .pf-pager { flex: 0 0 auto; }
+/* 图片区独立滚动；分组行（套装 120 张 · 全选本组）吸顶不动 */
+.pf-modal-body .pf-groups {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  padding-right: 6px;
+}
+.pf-modal-body .pf-groups::-webkit-scrollbar { width: 10px; }
+.pf-modal-body .pf-groups::-webkit-scrollbar-thumb { background: #d9d3c4; border-radius: 6px; }
+.pf-modal-body .pf-groups::-webkit-scrollbar-track { background: transparent; }
+.pf-modal-body .pf-grow { position: sticky; top: 0; z-index: 3; background: #fdfdfb; margin: 0 0 6px; padding-top: 6px; }
 /* 弹窗里的池子不再自带外框（外框交给弹窗），头部的标题由弹窗承担，只留统计 */
 .pf-modal-body .pf-pool { margin-top: 0; border: 0; padding: 0; background: transparent; }
 .pf-modal-body .pf-title { display: none; }
 .pf-modal-body .pf-head { justify-content: flex-start; }
+/* 20261129F：分页条不再靠 sticky 悬浮（现在它在滚动区外面，天然固定在底部） */
 .pf-modal-body .pf-pager {
-  position: sticky; bottom: -16px; z-index: 2;
+  position: static; z-index: 2;
   background: #fdfdfb; box-shadow: 0 -6px 10px -8px rgba(0, 0, 0, .25);
+  margin-top: 8px;
 }
 /* 右下角手动拖拽把手（拖过之后 JS 就不再自动跟随，点「自适应大小」恢复） */
 .pf-grip {
