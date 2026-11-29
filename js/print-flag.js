@@ -154,13 +154,17 @@
    * ========================================================================*/
   var TAGCACHE = {};
 
-  function labelOf(r) {
+  /* 20261129I：角标只分两档 —— 印花 / 纯色。
+     判定顺序不变（人工优先，其次按打标结果自动判，都没打标按纯色），
+     只是不再在界面上区分「人工 / 自动」「未打标」，看着更清爽。 */
+  function isPrintNow(r) {
     var man = manualOf(r.url);
-    var auto = autoIsPrint(r.tag);
-    if (man === 1) return { cls: "is-man-p", txt: "人工 · 印花" };
-    if (man === 0) return { cls: "is-man-s", txt: "人工 · 纯色" };
-    if (!r.tag) return { cls: "is-none", txt: "未打标" };
-    return auto ? { cls: "is-auto-p", txt: "自动 · 印花" } : { cls: "is-auto-s", txt: "自动 · 纯色" };
+    if (man === 1) return true;
+    if (man === 0) return false;
+    return autoIsPrint(r.tag);
+  }
+  function labelOf(r) {
+    return isPrintNow(r) ? { cls: "is-p", txt: "印花" } : { cls: "is-s", txt: "纯色" };
   }
 
   function mount(el, opts) {
@@ -185,12 +189,9 @@
         '<input class="pf-q" type="search" placeholder="搜标题 / 类目 / 期次">' +
         '<select class="pf-group"><option value="">全部组</option></select>' +
         '<select class="pf-filter">' +
-          '<option value="all">全部状态</option>' +
-          '<option value="unmarked">未人工标记</option>' +
-          '<option value="man-p">人工·印花</option>' +
-          '<option value="man-s">人工·纯色</option>' +
-          '<option value="auto-p">自动·印花</option>' +
-          '<option value="auto-s">自动·纯色</option>' +
+          '<option value="all">全部</option>' +
+          '<option value="p">只看印花</option>' +
+          '<option value="s">只看纯色</option>' +
         '</select>' +
         '<button type="button" class="btn-ghost small pf-all">全选本页</button>' +
         '<button type="button" class="btn-ghost small pf-inv">反选本页</button>' +
@@ -224,15 +225,8 @@
           var hay = [r.label || "", r.group || "", r.url || ""].join(" ").toLowerCase();
           if (hay.indexOf(q) < 0) return false;
         }
-        if (st.filter !== "all") {
-          var man = manualOf(r.url);
-          var auto = autoIsPrint(r.tag);
-          if (st.filter === "unmarked" && man !== null) return false;
-          if (st.filter === "man-p" && man !== 1) return false;
-          if (st.filter === "man-s" && man !== 0) return false;
-          if (st.filter === "auto-p" && !(man === null && auto)) return false;
-          if (st.filter === "auto-s" && !(man === null && !auto)) return false;
-        }
+        if (st.filter === "p" && !isPrintNow(r)) return false;
+        if (st.filter === "s" && isPrintNow(r)) return false;
         return true;
       });
     }
@@ -241,22 +235,15 @@
     function selUrls() { return Object.keys(st.sel).filter(function (k) { return st.sel[k]; }); }
 
     function counts() {
-      var manP = 0, manS = 0, autoP = 0, autoS = 0, none = 0;
-      st.images.forEach(function (r) {
-        var man = manualOf(r.url);
-        if (man === 1) { manP++; return; }
-        if (man === 0) { manS++; return; }
-        if (!r.tag) { none++; return; }
-        if (autoIsPrint(r.tag)) autoP++; else autoS++;
-      });
-      return { manP: manP, manS: manS, autoP: autoP, autoS: autoS, none: none };
+      var p = 0, s = 0;
+      st.images.forEach(function (r) { if (isPrintNow(r)) p++; else s++; });
+      return { p: p, s: s };
     }
 
     function render() {
       var list = filtered();
       var c = counts();
-      statEl.textContent = "共 " + st.images.length + " 张 · 人工印花 " + c.manP + " · 人工纯色 " + c.manS
-        + " · 自动印花 " + c.autoP + " · 自动纯色 " + c.autoS + (c.none ? " · 未打标 " + c.none : "")
+      statEl.textContent = "共 " + st.images.length + " 张 · 印花 " + c.p + " · 纯色 " + c.s
         + (st.saved ? " · 本次已标记 " + st.saved + " 张" : "");
       var n = selCount();
       selEl.textContent = n ? ("已选 " + n + " 张") : "未选择（点图选择，或用上面的全选）";
@@ -588,7 +575,7 @@
     }
     if (rec.tip) {
       rec.tip.textContent = n
-        ? "导入前先圈出含印花图案的款（弹窗操作），标完再点导入；标记按图片地址存，导入后一直生效。以前的图要补标，点「往期补标」。"
+        ? "导入前先圈出含印花图案的款（弹窗操作），标完再点导入；标记按图片地址存，导入后一直生效。以前的图要补标，用下方「印花补标 · 往期」。"
         : "";
     }
   }

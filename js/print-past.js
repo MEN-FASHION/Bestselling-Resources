@@ -1,25 +1,23 @@
 /* ============================================================================
- * 20261129G · 往期补标（趋势上升榜 / 上新节奏 面板内直接按类目 + 期次选图）
+ * 20261129H · 面板内嵌「印花补标（往期）」
  * ----------------------------------------------------------------------------
- * 用户诉求：以前传过的表（往期周次 / 月份）也要能像刚导入那样——
- *   选类目 + 期次 → 一张张看图 → 标记是不是印花。
- * 这里给两个面板各挂一个「往期补标」按钮：先弹出筛选小窗（类目 / 期次 / 站点），
- * 读取库里已有批次，再把图摆进同一个印花核对池（自动弹出）。
+ * 用户诉求：往期（以前传过的表）也要能像刚导入那样按类目 + 期次选图打印花，
+ * 并且这个「印花补标」要直接长在「趋势上升榜」和「上新节奏」面板里，不跳别处。
  *
- * 数据来源与「印花补标」面板一致：rank_batches / rank_items，不改任何表。
- * 标记走 site_settings.frontend_dims.print_flags（图片地址 → 1/0），与当期共用同一份。
+ * 做法：在这两个面板的导入按钮下方各内嵌一块卡片（类目 / 期次 / 站点 + 读取并核对），
+ * 读的是库里已有批次（rank_batches / rank_items），读到的图直接摆进同一个印花核对池，
+ * 顶部固定、只有图片滚动，标记口径与当期完全一致。
+ * 标记存 site_settings.frontend_dims.print_flags（图片地址 → 1/0），与当期共用一份。
  * ==========================================================================*/
 (function () {
   "use strict";
 
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-
   var ZONES = {
-    rank: { key: "rank", label: "趋势上升榜 · 周次", ptype: "week" },
-    rhythm: { key: "rhythm", label: "上新节奏 · 月份", ptype: "month" }
+    rank:   { key: "rank",   ptype: "week",  label: "趋势上升榜（周次）" },
+    rhythm: { key: "rhythm", ptype: "month", label: "上新节奏（月份）" }
   };
 
-  var ov = null, cur = null, busy = false;
+  var ST = {};   /* 每个专区一份：{ cat, period, site, busy } */
 
   function sb() { return window.SBX || window.SB || null; }
 
@@ -29,167 +27,144 @@
     });
   }
 
-  function fillSel(sel, list, allLabel) {
-    if (!sel) return;
+  function opt(list, allLabel, cur) {
     var html = allLabel == null ? "" : '<option value="">' + esc(allLabel) + "</option>";
-    (list || []).forEach(function (v) { html += '<option value="' + esc(v) + '">' + esc(v) + "</option>"; });
-    sel.innerHTML = html;
-    sel.value = "";
+    (list || []).forEach(function (v) {
+      var s = String(v);
+      html += '<option value="' + esc(s) + '"' + (s === cur ? " selected" : "") + ">" + esc(s) + "</option>";
+    });
+    return html;
   }
 
-  function buildPicker() {
-    if (ov) return ov;
-    ov = document.createElement("div");
-    ov.className = "pf-mask";
-    ov.innerHTML =
-      '<div class="pf-modal pp-modal" role="dialog" aria-modal="true">' +
-        '<div class="pf-modal-head">' +
-          '<b class="pf-modal-title">往期补标 · 按类目 / 期次选图</b>' +
-          '<span class="pf-modal-act"><button type="button" class="btn-ghost small pp-close">关闭 ✕</button></span>' +
-        '</div>' +
-        '<div class="pf-modal-body pp-body">' +
-          '<p class="pf-hint" style="margin-top:0">' +
-            '读的是<b>以前传过的表</b>（库里已有的批次），挑<b>类目 + 期次</b>把这一批图摆出来，' +
-            '逐张点选 → 标记为印花。<b>标记按图片地址存</b>，与当期共用一份，标完前台立即按新结论。' +
-          '</p>' +
-          '<div class="pp-filters">' +
-            '<label>专区<input class="pp-zone" type="text" readonly></label>' +
-            '<label>类目<select class="pp-cat"></select></label>' +
-            '<label>期次<select class="pp-period"></select></label>' +
-            '<label>站点<select class="pp-site"></select></label>' +
-          '</div>' +
-          '<div class="pp-tip"></div>' +
-          '<div class="pp-act">' +
-            '<button type="button" class="btn-primary pp-load">读取图片并核对</button>' +
-            '<span class="pp-hinttxt">类目 / 期次 / 站点都可以留空＝全部</span>' +
-            '<button type="button" class="btn-ghost small pf-goto-printflag" style="margin-left:auto">P / S / T 专区补标</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    document.body.appendChild(ov);
-    ov.addEventListener("click", function (e) { if (e.target === ov) closePicker(); });
-    $(".pp-close", ov).addEventListener("click", closePicker);
-    $(".pp-load", ov).addEventListener("click", doLoad);
-    return ov;
-  }
-
-  function closePicker() { if (ov) ov.style.display = "none"; }
-
-  function tip(msg, good) {
-    var el = ov && $(".pp-tip", ov);
-    if (!el) return;
-    el.textContent = msg || "";
-    el.style.color = good === true ? "#1f7a4d" : good === false ? "#b32d2d" : "#8a8474";
-  }
-
-  async function loadFacets() {
-    var S = sb();
-    if (!S || typeof S.rankFacetsBySource !== "function") { tip("数据层未就绪，请强刷页面后重试", false); return; }
-    tip("正在读取类目 / 期次清单…");
-    try {
-      var f = await S.rankFacetsBySource(cur.key, cur.ptype) || {};
-      fillSel($(".pp-cat", ov), (f.categories || []).slice().sort(), "全部类目");
-      fillSel($(".pp-period", ov), (f.periods || []).slice().sort(), "全部期次");
-      fillSel($(".pp-site", ov), (f.sites || []).slice().sort(), "全部站点");
-      tip("共 " + (f.categories || []).length + " 个类目 · " + (f.periods || []).length + " 个期次，选好后点「读取图片并核对」。", true);
-    } catch (e) {
-      tip("类目 / 期次读取失败，请重试", false);
-    }
-  }
-
-  function poolHost() {
-    var host = document.getElementById("pp-pool");
+  function poolFor(key) {
+    /* 每个专区一个独立池子 + 一个隐藏的启动按钮，避免和「当期导入」的池子互相覆盖 */
+    var hostId = "past-pool-" + key;
+    var host = document.getElementById(hostId);
     if (!host) {
       host = document.createElement("div");
-      host.id = "pp-pool";
+      host.id = hostId;
       host.className = "pf-host";
       host.style.display = "none";
       document.body.appendChild(host);
     }
-    var btn = document.getElementById("pp-pool-open");
-    if (!btn) {
-      btn = document.createElement("button");
-      btn.type = "button";
-      btn.id = "pp-pool-open";
-      btn.style.display = "none";
-      document.body.appendChild(btn);
+    /* 不传 button：这个池子只靠「读取并核对」自动弹出，
+       传了隐藏按钮反而会被池子控件改成可见、飘在页面最下面 */
+    return { host: host };
+  }
+
+  function msg(el, text, good) {
+    var m = el.querySelector(".pp-msg");
+    if (!m) return;
+    m.textContent = text || "";
+    m.className = "pp-msg" + (good === true ? " is-ok" : good === false ? " is-bad" : "");
+  }
+
+  function fill(sel, list, allLabel, cur) {
+    if (!sel) return;
+    sel.innerHTML = opt(list, allLabel, cur || "");
+    if (cur) sel.value = cur;
+  }
+
+  async function loadFacets(key, el) {
+    var S = sb(), z = ZONES[key], st = ST[key];
+    if (!S || typeof S.rankFacetsBySource !== "function") { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
+    msg(el, "正在读取类目 / 期次…");
+    try {
+      var f = await S.rankFacetsBySource(z.key, z.ptype) || {};
+      st.cats = (f.categories || []).slice().sort();
+      st.periods = (f.periods || []).slice().sort();
+      st.sites = (f.sites || []).slice().sort();
+      fill(el.querySelector(".pp-cat"), st.cats, "全部类目", st.cat);
+      fill(el.querySelector(".pp-period"), st.periods, "全部期次", st.period);
+      fill(el.querySelector(".pp-site"), st.sites, "全部站点", st.site);
+      msg(el, "可选 " + st.cats.length + " 个类目 · " + st.periods.length + " 个期次；留空＝全部", true);
+    } catch (e) {
+      msg(el, "类目 / 期次读取失败，请重试", false);
     }
-    return host;
   }
 
-  function showPool(rows) {
-    var host = poolHost();
-    var btn = document.getElementById("pp-pool-open");
-    var imgs = (rows || []).map(function (r) {
-      var p = String(r.period_label || "").trim();
-      var c = String(r.category || "").trim();
-      return {
-        image_url: String(r.image_url || "").trim(),
-        title: String(r.title || "").trim(),
-        period: p,
-        category: c
-      };
-    }).filter(function (x) { return x.image_url; });
+  async function doLoad(key, el) {
+    var st = ST[key], z = ZONES[key], S = sb();
+    if (st.busy) return;
+    if (!S || typeof S.listRankItems !== "function") { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
+    if (!window.PrintFlag || typeof window.PrintFlag.bindImportPool !== "function") {
+      msg(el, "核对池未就绪，请强刷页面后重试", false); return;
+    }
+    st.cat = (el.querySelector(".pp-cat").value || "").trim();
+    st.period = (el.querySelector(".pp-period").value || "").trim();
+    st.site = (el.querySelector(".pp-site").value || "").trim();
 
-    if (!imgs.length) return 0;
-    window.PrintFlag.bindImportPool({ host: host, button: btn, rows: imgs, autoOpen: false, per: 120 });
-    /* 同样的图重复读时 autoOpen 不会触发，这里显式打开一次 */
-    if (window.PrintFlag.openImportPool) window.PrintFlag.openImportPool("pp-pool");
-    return imgs.length;
-  }
-
-  async function doLoad() {
-    if (busy) return;
-    var S = sb();
-    if (!S || typeof S.listRankItems !== "function") { tip("数据层未就绪，请强刷页面后重试", false); return; }
-    var cat = ($(".pp-cat", ov).value || "").trim();
-    var per = ($(".pp-period", ov).value || "").trim();
-    var site = ($(".pp-site", ov).value || "").trim();
-    var btn = $(".pp-load", ov);
-    busy = true;
+    var btn = el.querySelector(".pp-load");
+    st.busy = true;
     if (btn) { btn.disabled = true; btn.textContent = "读取中…"; }
-    tip("正在读取这一批图…");
+    msg(el, "正在读取这一批图…");
     try {
       var rows = await S.listRankItems({
-        source: cur.key,
-        periodType: cur.ptype,
-        category: cat || undefined,
-        periods: per ? [per] : undefined,
-        sites: site ? [site] : undefined,
+        source: z.key,
+        periodType: z.ptype,
+        category: st.cat || undefined,
+        periods: st.period ? [st.period] : undefined,
+        sites: st.site ? [st.site] : undefined,
         max: 20000
       });
       rows = (rows || []).filter(function (r) { return r && r.image_url; });
       if (!rows.length) {
-        tip("这个组合下没有图。试试把类目 / 期次 / 站点留空，或确认这一期确实传过。", false);
+        msg(el, "这个组合下没有图。试试把类目 / 期次 / 站点留空，或确认这一期确实传过。", false);
         return;
       }
-      closePicker();
-      var n = showPool(rows);
-      if (!n) tip("这批没有可用的图片地址", false);
+      var p = poolFor(key);
+      /* 同一批地址重复读取时 autoOpen 不会再触发，这里显式打开一次 */
+      window.PrintFlag.bindImportPool({ host: p.host, rows: rows, autoOpen: false, per: 120 });
+      window.PrintFlag.openImportPool(p.host.id);
+      msg(el, "已读出 " + rows.length + " 张，已弹出核对窗口（关掉后点「圈出印花款」可再打开）", true);
     } catch (e) {
-      tip("读取失败，请重试", false);
+      msg(el, "读取失败，请重试", false);
     } finally {
-      busy = false;
-      if (btn) { btn.disabled = false; btn.textContent = "读取图片并核对"; }
+      st.busy = false;
+      if (btn) { btn.disabled = false; btn.textContent = "读取并核对"; }
     }
   }
 
-  function open(zoneKey) {
-    cur = ZONES[zoneKey] || ZONES.rank;
-    buildPicker();
-    var z = $(".pp-zone", ov);
-    if (z) z.value = cur.label;
-    ov.style.display = "flex";
-    loadFacets();
+  function mount(key, el) {
+    if (!el || el.getAttribute("data-mounted") === "1") return;
+    el.setAttribute("data-mounted", "1");
+    ST[key] = { cat: "", period: "", site: "", busy: false, cats: [], periods: [], sites: [] };
+    var z = ZONES[key];
+
+    el.innerHTML =
+      '<div class="pp-card">' +
+        '<div class="pp-card-head">' +
+          '<b>印花补标 · 往期</b>' +
+          '<span class="pp-card-sub">' + esc(z.label) + '：按类目 / 期次把<b>以前传过的表</b>读出来，逐张勾「是不是印花」，不用重传表格</span>' +
+        '</div>' +
+        '<div class="pp-card-row">' +
+          '<label>类目<select class="pp-cat"><option value="">全部类目</option></select></label>' +
+          '<label>期次<select class="pp-period"><option value="">全部期次</option></select></label>' +
+          '<label>站点<select class="pp-site"><option value="">全部站点</option></select></label>' +
+          '<button type="button" class="btn-primary small pp-load">读取并核对</button>' +
+          '<span class="pp-msg"></span>' +
+        '</div>' +
+      '</div>';
+
+    el.querySelector(".pp-load").addEventListener("click", function () { doLoad(key, el); });
+    loadFacets(key, el);
   }
 
-  document.addEventListener("click", function (e) {
-    var t = e.target;
-    var b = t && t.closest ? t.closest(".pp-open") : null;
-    if (!b) return;
-    if (e.preventDefault) e.preventDefault();
-    open(b.getAttribute("data-zone") || "rank");
-  });
+  function boot() {
+    mount("rank", document.getElementById("rank-past-inline"));
+    mount("rhythm", document.getElementById("rm-past-inline"));
+    /* 切到面板时刷新一次清单（新传的表会多出新期次） */
+    document.addEventListener("click", function (e) {
+      var n = e.target && e.target.closest ? e.target.closest(".nav-item") : null;
+      if (!n) return;
+      var t = n.getAttribute("data-target");
+      if (t === "rank-card") loadFacets("rank", document.getElementById("rank-past-inline"));
+      if (t === "rhythm-card") loadFacets("rhythm", document.getElementById("rm-past-inline"));
+    });
+  }
 
-  window.PrintPast = { open: open };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else setTimeout(boot, 0);
+
+  window.PrintPast = { mount: mount, load: doLoad };
 })();
