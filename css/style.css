@@ -8152,6 +8152,8 @@ body.front[data-img-size="l"] .mv-card-meta { font-size: 13px; padding: 9px 12px
 .pp-msg { font-size: 12px; color: #8a8474; line-height: 1.6; flex: 1 1 200px; min-width: 140px; }
 .pp-msg.is-ok { color: #1f7a4d; }
 .pp-msg.is-bad { color: #b32d2d; }
+/* 往期补标核对池的启动按钮：只由「读取并核对」触发，页面上一律不显示 */
+.pp-pool-btn { display: none !important; }
 
 body.pf-modal-open { overflow: hidden; }
 

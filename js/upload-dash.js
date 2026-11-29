@@ -71,7 +71,7 @@
     return s.length >= 7 ? s.slice(0, 7) : "";
   }
 
-  /* 2026-11-10 → 第46周（ISO 周，周一起算） */
+  /* 2026-11-10 → W46（ISO 周，周一起算）；20261129M 起统一用这个写法 */
   function isoWeekOf(day) {
     var s = trim(day);
     if (s.length < 10) return "";
@@ -84,10 +84,10 @@
     var fdow = (firstThu.getUTCDay() + 6) % 7;
     firstThu.setUTCDate(firstThu.getUTCDate() - fdow + 3);
     var wk = 1 + Math.round((d.getTime() - firstThu.getTime()) / 604800000);
-    return wk > 0 ? "第" + wk + "周" : "";
+    return wk > 0 ? "W" + wk : "";
   }
 
-  /* 期次名归一：W45 / 45周 / 第45周 / 2026-W45 / 纯数字 45 → 第45周；月份原样保留 */
+  /* 期次名归一：W45 / 45周 / 第45周 / 2026-W45 / 纯数字 45 → W45；月份原样保留 */
   function normWeek(v) {
     var s = trim(v);
     if (!s) return "";
@@ -96,13 +96,13 @@
     else if ((m = s.match(/第\s*0*(\d{1,2})\s*周/))) n = parseInt(m[1], 10);
     else if ((m = s.match(/^0*(\d{1,2})\s*周$/))) n = parseInt(m[1], 10);
     else if (/^0*\d{1,2}$/.test(s)) n = parseInt(s, 10);
-    if (n >= 1 && n <= 53) return "第" + n + "周";
+    if (n >= 1 && n <= 53) return "W" + n;
     return s;
   }
 
-  /* 期次排序：第N周按数字，月份按字典序 */
+  /* 期次排序：W 周按数字，月份按字典序 */
   function periodCmp(a, b) {
-    var na = /^第(\d+)周$/.exec(a), nb = /^第(\d+)周$/.exec(b);
+    var na = /^W(\d+)$/i.exec(a), nb = /^W(\d+)$/i.exec(b);
     if (na && nb) return Number(na[1]) - Number(nb[1]);
     if (na) return -1;
     if (nb) return 1;

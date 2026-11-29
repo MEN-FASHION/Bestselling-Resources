@@ -856,7 +856,7 @@
     const periodNote = perList.length
       ? "表格自带期次：" + perNorm.slice(0, 6).join("、")
         + (perNorm.length > 6 ? " ……（共 " + perNorm.length + " 个）" : "")
-        + (periodPicked ? "；你在上方选了「" + periodPicked + "」，以所选为准" : " —— 上方日历可以留空，导入时统一记作「第N周」")
+        + (periodPicked ? "；你在上方选了「" + periodPicked + "」，以所选为准" : " —— 上方日历可以留空，导入时统一记作「W46」这种写法")
       : "";
     /* 20261113P：把「这次到底写进哪个类目」写成一条不可忽略的硬信息。
        以前类目只在正文里一句「全部归入类目 X」，改类目时预览不会刷新，
@@ -898,7 +898,7 @@
         (rankParsed.dupUrls ? '<div class="hint rank-warn">表格里有 ' + rankParsed.dupUrls + ' 张图重复出现，同一个地区下会合并为一条（保留环比更强的那条）。</div>' : '') +
         (rankParsed.siteWarn ? '<div class="hint rank-warn">' + escHtml(rankParsed.siteWarn) + '</div>' : '') +
         (groupNote ? '<div class="hint"><b>' + groupNote + '</b> —— 表格自带「期次」列时，上方日历可以留空；<b>类目只认上方所选</b>，表格里的类目只作为叶子类目记录，不会新增菜类目。</div>' : '') +
-        (periodNote ? '<div class="hint"><b>' + escHtml(periodNote) + '</b>。期次统一成「第N周」：W45、45周、第45周 视为同一期，前台不会出现两个按钮，查询时各种写法一起匹配；表格里的期次只作兜底，<b>不会覆盖上方所选</b>。</div>' : '') +
+        (periodNote ? '<div class="hint"><b>' + escHtml(periodNote) + '</b>。期次统一成「W45」这种写法：45周、第45周 视为同一期，前台不会出现两个按钮，查询时各种写法一起匹配；表格里的期次只作兜底，<b>不会覆盖上方所选</b>。</div>' : '') +
         '<div class="hint">站点归属：<b>' + (document.querySelectorAll('#rank-site-defaults input[type="checkbox"]:checked').length ? "以「国家站点」勾选的为准 —— 整张表都算这个地区，表格里的「销量站点」列不生效" : "未勾选站点 → 按表格「销量站点」列逐行取（合计表请务必先勾选，如欧盟）") + '</b>；标签按「站点 + 期次 + 类目」分池计算（每个国家各自排名）。</div>';
     }
     const btn = $("#rank-import");
@@ -1066,7 +1066,7 @@
     (rows || []).forEach(r => {
       /* 期次只认后台选择的期次：以前是「表格自带 || 界面所选」，
          表格里带着 第41周…W45，界面选了也白选，于是前台期次列表里冒出两种写法。
-         现在界面填了就用界面，没填才用表格，并且统一成「第N周」。 */
+         现在界面填了就用界面，没填才用表格，并且统一成「W46」这种写法。 */
       const _np = (v) => (typeof normPeriodLabel === "function" ? normPeriodLabel(v) : String(v == null ? "" : v).trim());
       const period = _np(defPeriod) || _np(r.period);
       /* 类目归属：界面选了类目，就一律归到所选类目 —— 这一点必须优先于表格。

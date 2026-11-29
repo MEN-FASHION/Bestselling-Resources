@@ -27,6 +27,45 @@
     });
   }
 
+  /* 20261129K：期次归一 + 去重 + 排序。
+     库里同一周可能有多种写法（W46 / w46 / 第46周 / 46周 / 2026-W46），
+     批次表是按原文聚合的，所以下拉里会出现「第46周」和「W46」两条一模一样的东西。
+     这里统一成「W46」这种写法（月份原样保留）并合并，查询时数据层会把各种写法一起匹配，不会漏数据。 */
+  function normPeriodLabel(v) {
+    if (typeof window.normPeriodLabel === "function") return window.normPeriodLabel(v);
+    var s = String(v == null ? "" : v).trim();
+    var m = s.match(/[Ww]\s*0*(\d{1,2})/);
+    var n = m ? parseInt(m[1], 10) : null;
+    if (!n) { m = s.match(/第\s*0*(\d{1,2})\s*周/); if (m) n = parseInt(m[1], 10); }
+    if (!n) { m = s.match(/^0*(\d{1,2})\s*周$/); if (m) n = parseInt(m[1], 10); }
+    if (n >= 1 && n <= 53) return "W" + n;
+    return s;
+  }
+
+  function weekNo(label) {
+    var m = String(label || "").match(/(\d{1,2})/);
+    return m ? parseInt(m[1], 10) : 999;
+  }
+
+  function normPeriods(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (p) {
+      var n = normPeriodLabel(p);
+      if (!n || seen[n]) return;
+      seen[n] = 1;
+      out.push(n);
+    });
+    /* 周次按周号排序，其余（月份等）按字符串排 */
+    out.sort(function (a, b) {
+      var aw = /^W\d+$/.test(a), bw = /^W\d+$/.test(b);
+      if (aw && bw) return weekNo(a) - weekNo(b);
+      if (aw) return -1;
+      if (bw) return 1;
+      return String(a).localeCompare(String(b));
+    });
+    return out;
+  }
+
   function opt(list, allLabel, cur) {
     var html = allLabel == null ? "" : '<option value="">' + esc(allLabel) + "</option>";
     (list || []).forEach(function (v) {
@@ -37,7 +76,10 @@
   }
 
   function poolFor(key) {
-    /* 每个专区一个独立池子 + 一个隐藏的启动按钮，避免和「当期导入」的池子互相覆盖 */
+    /* 每个专区一个独立池子 + 一个隐藏的启动按钮（避免和「当期导入」的池子互相覆盖）。
+       20261129L 修复：核对池的绑定接口要求 host 和 button 同时存在，少了 button 会直接
+       返回空、池子根本没建起来 —— 表现就是点「读取并核对」后报「读取失败」。
+       这里给一个真实按钮，用 .pp-pool-btn 强制隐藏（!important，防止被池子控件改回可见）。 */
     var hostId = "past-pool-" + key;
     var host = document.getElementById(hostId);
     if (!host) {
@@ -47,9 +89,16 @@
       host.style.display = "none";
       document.body.appendChild(host);
     }
-    /* 不传 button：这个池子只靠「读取并核对」自动弹出，
-       传了隐藏按钮反而会被池子控件改成可见、飘在页面最下面 */
-    return { host: host };
+    var btnId = hostId + "-launch";
+    var btn = document.getElementById(btnId);
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = btnId;
+      btn.className = "pp-pool-btn";
+      document.body.appendChild(btn);
+    }
+    return { host: host, btn: btn };
   }
 
   function msg(el, text, good) {
@@ -72,7 +121,7 @@
     try {
       var f = await S.rankFacetsBySource(z.key, z.ptype) || {};
       st.cats = (f.categories || []).slice().sort();
-      st.periods = (f.periods || []).slice().sort();
+      st.periods = normPeriods(f.periods || []);   /* 20261129K：同一周多种写法合并成一条 */
       st.sites = (f.sites || []).slice().sort();
       fill(el.querySelector(".pp-cat"), st.cats, "全部类目", st.cat);
       fill(el.querySelector(".pp-period"), st.periods, "全部期次", st.period);
@@ -113,12 +162,16 @@
         return;
       }
       var p = poolFor(key);
-      /* 同一批地址重复读取时 autoOpen 不会再触发，这里显式打开一次 */
-      window.PrintFlag.bindImportPool({ host: p.host, rows: rows, autoOpen: false, per: 120 });
+      var rec = window.PrintFlag.bindImportPool({
+        host: p.host, button: p.btn, rows: rows, autoOpen: false, per: 120
+      });
+      if (!rec) { msg(el, "核对池未建起来，请强刷页面后重试", false); return; }
       window.PrintFlag.openImportPool(p.host.id);
       msg(el, "已读出 " + rows.length + " 张，已弹出核对窗口（关掉后点「圈出印花款」可再打开）", true);
     } catch (e) {
-      msg(el, "读取失败，请重试", false);
+      /* 出错把真正的原因写出来，别再只说「读取失败」——那样没法判断是数据问题还是页面问题 */
+      var why = (e && (e.message || e.hint || e.details)) || "";
+      msg(el, "读取失败：" + (why ? String(why).slice(0, 160) : "请重试"), false);
     } finally {
       st.busy = false;
       if (btn) { btn.disabled = false; btn.textContent = "读取并核对"; }

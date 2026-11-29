@@ -33,6 +33,34 @@
     el.className = "rank-file-tip" + (kind === true ? " good" : kind === false ? " bad" : "");
   }
 
+  /* 20261129K：期次去重归一（W46 / 第46周 / 46周 / 2026-W46 视为同一周），
+     否则下拉里同一周会出现多条。查询时数据层会把各种写法一起匹配。 */
+  function normPeriodLabel(v) {
+    if (typeof window.normPeriodLabel === "function") return window.normPeriodLabel(v);
+    var s = String(v == null ? "" : v).trim();
+    var m = s.match(/[Ww]\s*0*(\d{1,2})/), n = m ? parseInt(m[1], 10) : null;
+    if (!n) { m = s.match(/第\s*0*(\d{1,2})\s*周/); if (m) n = parseInt(m[1], 10); }
+    if (!n) { m = s.match(/^0*(\d{1,2})\s*周$/); if (m) n = parseInt(m[1], 10); }
+    if (n >= 1 && n <= 53) return "W" + n;
+    return s;
+  }
+  function normPeriods(list) {
+    var seen = {}, out = [];
+    (list || []).forEach(function (p) {
+      var n = normPeriodLabel(p);
+      if (!n || seen[n]) return;
+      seen[n] = 1; out.push(n);
+    });
+    out.sort(function (a, b) {
+      var aw = /^W\d+$/.test(a), bw = /^W\d+$/.test(b);
+      if (aw && bw) return (parseInt(a.replace(/\D/g, ""), 10) || 0) - (parseInt(b.replace(/\D/g, ""), 10) || 0);
+      if (aw) return -1;
+      if (bw) return 1;
+      return String(a).localeCompare(String(b));
+    });
+    return out;
+  }
+
   function zoneOf(key) {
     for (var i = 0; i < ZONES.length; i++) if (ZONES[i].key === key) return ZONES[i];
     return ZONES[0];
@@ -65,7 +93,7 @@
     } catch (e) { /* 读不到就只给「全部」 */ }
     /* 渠道图只出现在月度批次里，期次直接用月度候选 */
     fillSelect($("#pf-cat"), (f.categories || []).slice().sort(), "全部类目");
-    fillSelect($("#pf-period"), (f.periods || []).slice().sort(), "全部期次");
+    fillSelect($("#pf-period"), normPeriods(f.periods || []), "全部期次");
     fillSelect($("#pf-site"), (f.sites || []).slice().sort(), "全部站点");
   }
 
