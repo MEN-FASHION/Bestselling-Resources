@@ -464,6 +464,239 @@
     return pool;
   }
 
+  /* ==========================================================================
+   * 四、导入预览池的弹窗外壳（20261129A-02）
+   * --------------------------------------------------------------------------
+   * 以前池子直接铺在表单下方：一解析就把页面拉得很长，导入按钮被推到屏幕外，
+   * 得上下滚才能点。现在解析完只在原地留一个按钮「圈出印花款（N 张）」，
+   * 点它弹窗打开核对池，窗口自己按屏幕大小定尺寸。
+   *
+   * 尺寸策略（需求里的「这个窗口可以自动调整尺寸」）：
+   *   · 打开即自适应：宽 = 92vw（上限 1480）、高 = 90vh（上限 940）；
+   *   · 窗口缩放 / 屏幕旋转时跟着重算（防抖 120ms）；
+   *   · 图格是 auto-fill，窗口一变列数就重排，图不会被压变形；
+   *   · 右下角可手动拖大小；拖过之后听你的，点「自适应大小」恢复自动跟随。
+   *
+   * 关窗只隐藏不移除 —— 再打开时滚动位置、已勾选的图都还在。
+   * ========================================================================*/
+  var POOLS = {};
+  var RESIZE_TIMER = null;
+  var KEY_BOUND = false;
+
+  function qIn(root, sel) { return root && root.querySelector ? root.querySelector(sel) : null; }
+
+  function updateLaunch(rec) {
+    var n = (rec.rows || []).length;
+    if (rec.btn) {
+      rec.btn.style.display = n ? "" : "none";
+      rec.btn.textContent = "圈出印花款（" + n + " 张）";
+      /* 20261129C：按钮外层 .pf-launch 在 HTML 里是写死 display:none 的，
+         之前没人把它打开 —— 按钮永远不出现，用户根本找不到入口。这里一并显隐。 */
+      var wrap = rec.btn.parentNode;
+      if (wrap && wrap.className && String(wrap.className).indexOf("pf-launch") >= 0) {
+        wrap.style.display = n ? "flex" : "none";
+      }
+    }
+    if (rec.tip) {
+      rec.tip.textContent = n
+        ? "导入前先圈出含印花图案的款（弹窗操作），标完再点导入；标记按图片地址存，导入后一直生效。"
+        : "";
+    }
+  }
+
+  /* 20261129C：一批表格行的指纹（按图片地址），用来判断「是不是新的一批」，
+     同一批反复渲染（改类目 / 站点 / 期次）不会重复弹窗。 */
+  function rowsSig(rows) {
+    return (rows || []).map(function (r) {
+      return String((r && (r.image_url || r.url)) || "").trim();
+    }).filter(function (x) { return x; }).join("|");
+  }
+
+  /* 表格行 → 池子的图清单（期次 · 类目 作为分组） */
+  function imgsFromRows(rows, o) {
+    return (rows || []).map(function (r) {
+      var g = [];
+      var p = String((r.period || r.period_label || "") || "").trim();
+      var c = String((r.leaf_category || r.category || "") || "").trim();
+      if (o && o.categoryOverride) c = String(o.categoryOverride).trim();
+      if (p) g.push(p);
+      if (c) g.push(c);
+      return {
+        url: String(r.image_url || r.url || ""),
+        label: String(r.title || r.goods_name || "").trim(),
+        group: g.join(" · ")
+      };
+    }).filter(function (x) { return x.url; });
+  }
+
+  function dlgOf(rec) { return rec && rec.ov ? qIn(rec.ov, ".pf-modal") : null; }
+
+  /* 自动尺寸：只有「没被手动拖过」或要求强制时才改 */
+  function sizeModal(rec, force) {
+    var dlg = dlgOf(rec);
+    if (!dlg) return;
+    if (!force && dlg.getAttribute("data-manual") === "1") return;
+    var vw = window.innerWidth || 1280, vh = window.innerHeight || 800;
+    var w = Math.round(Math.min(1480, Math.max(360, vw * 0.92)));
+    var h = Math.round(Math.min(940, Math.max(320, vh * 0.9)));
+    dlg.style.width = w + "px";
+    dlg.style.height = h + "px";
+    if (force) dlg.removeAttribute("data-manual");
+  }
+
+  function closeModal(rec) {
+    if (!rec || !rec.ov) return;
+    rec.ov.style.display = "none";
+    try { document.body.classList.remove("pf-modal-open"); } catch (e) { /* 忽略 */ }
+  }
+
+  function bindGrip(rec) {
+    var grip = qIn(rec.ov, ".pf-grip"), dlg = dlgOf(rec);
+    if (!grip || !dlg || !grip.addEventListener) return;
+    grip.addEventListener("mousedown", function (e) {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      var r = dlg.getBoundingClientRect ? dlg.getBoundingClientRect() : { width: 900, height: 700 };
+      var sw = r.width, sh = r.height, sx = e.clientX || 0, sy = e.clientY || 0;
+      function mv(ev) {
+        var w = Math.max(360, Math.min((window.innerWidth || 1280) - 32, sw + ((ev.clientX || 0) - sx)));
+        var h = Math.max(320, Math.min((window.innerHeight || 800) - 32, sh + ((ev.clientY || 0) - sy)));
+        dlg.style.width = Math.round(w) + "px";
+        dlg.style.height = Math.round(h) + "px";
+        dlg.setAttribute("data-manual", "1");
+      }
+      function up() {
+        if (document.removeEventListener) {
+          document.removeEventListener("mousemove", mv);
+          document.removeEventListener("mouseup", up);
+        }
+      }
+      if (document.addEventListener) {
+        document.addEventListener("mousemove", mv);
+        document.addEventListener("mouseup", up);
+      }
+    });
+  }
+
+  function openModal(rec) {
+    var o = rec.cfg || {};
+    if (!rec.rows || !rec.rows.length) return null;
+    if (!rec.ov) {
+      var ov = document.createElement("div");
+      ov.className = "pf-mask";
+      ov.innerHTML =
+        '<div class="pf-modal" role="dialog" aria-modal="true">' +
+          '<div class="pf-modal-head">' +
+            '<b class="pf-modal-title">印花核对池</b>' +
+            '<span class="pf-modal-sub"></span>' +
+            '<span class="pf-modal-act">' +
+              '<button type="button" class="btn-ghost small pf-autosize">自适应大小</button>' +
+              '<button type="button" class="btn-ghost small pf-close">关闭 ✕</button>' +
+            '</span>' +
+          '</div>' +
+          '<div class="pf-modal-body"></div>' +
+          '<span class="pf-grip" title="拖动可调整窗口大小"></span>' +
+        '</div>';
+      document.body.appendChild(ov);
+      rec.ov = ov;
+
+      ov.addEventListener("click", function (e) { if (e.target === ov) closeModal(rec); });
+      var cbtn = qIn(ov, ".pf-close");
+      if (cbtn) cbtn.addEventListener("click", function () { closeModal(rec); });
+      var abtn = qIn(ov, ".pf-autosize");
+      if (abtn) abtn.addEventListener("click", function () { sizeModal(rec, true); });
+      bindGrip(rec);
+
+      /* HTML 里的宿主 div 搬进弹窗：宿主保留原 id，导入后「清空核对池」的逻辑照旧 */
+      var body = qIn(ov, ".pf-modal-body");
+      rec.host.style.display = "";
+      if (body && body.appendChild) body.appendChild(rec.host);
+      rec.pool = mount(rec.host, {
+        title: "",
+        hint: o.hint || ('先在这里把<b>含印花图案</b>的款圈出来（点图选择，Shift 连选，或用「全选本页 / 全选本组」），'
+          + '再点「标记为印花」。标完关掉窗口去点导入 —— <b>标记按图片地址存，导入后一直生效</b>。'),
+        per: o.per || 120,
+        onChange: o.onChange
+      });
+    }
+    rec.ov.style.display = "";
+    try { document.body.classList.add("pf-modal-open"); } catch (e) { /* 忽略 */ }
+    var sub = qIn(rec.ov, ".pf-modal-sub");
+    if (sub) sub.textContent = "本轮 " + rec.rows.length + " 行 · 点图选择 / Shift 连选";
+    if (rec.pool) rec.pool.setImages(imgsFromRows(rec.rows, rec.cfg), { title: "" });
+    sizeModal(rec, true);
+    return rec.pool;
+  }
+
+  function isOpen(rec) { return !!(rec && rec.ov && rec.ov.style.display !== "none"); }
+
+  function onKeydown(e) {
+    if (!e || e.key !== "Escape") return;
+    Object.keys(POOLS).forEach(function (k) { if (isOpen(POOLS[k])) closeModal(POOLS[k]); });
+  }
+
+  function onWinResize() {
+    if (RESIZE_TIMER) clearTimeout(RESIZE_TIMER);
+    RESIZE_TIMER = setTimeout(function () {
+      RESIZE_TIMER = null;
+      Object.keys(POOLS).forEach(function (k) { if (isOpen(POOLS[k])) sizeModal(POOLS[k], false); });
+    }, 120);
+  }
+
+  /* 绑定：解析出表格行时调用一次，按钮文案与数量随之更新 */
+  function bindImportPool(cfg) {
+    var o = cfg || {};
+    var host = o.host, btn = o.button;
+    if (!host || !btn) return null;
+    var key = host.id || ("pf-pool-" + Math.random().toString(36).slice(2));
+    var rec = POOLS[key];
+    if (!rec) {
+      rec = POOLS[key] = { key: key, host: host, btn: btn, tip: o.tip || null, cfg: o, rows: [], pool: null, ov: null };
+      if (btn.addEventListener) btn.addEventListener("click", function () { openModal(rec); });
+      if (!KEY_BOUND) {
+        KEY_BOUND = true;
+        if (document.addEventListener) {
+          document.addEventListener("keydown", onKeydown);
+          window.addEventListener("resize", onWinResize);
+        }
+      }
+    }
+    rec.cfg = o;
+    rec.btn = btn;
+    if (o.tip) rec.tip = o.tip;
+    rec.rows = o.rows || [];
+    /* 20261129C：表格一解析完就直接弹核对窗（用户要求：传完表格立刻逐张看图勾选），
+       只对新的一批弹一次；同一批改类目 / 站点 / 期次重新渲染时不重复弹。
+       o.autoOpen === false 可关掉该行为。 */
+    var autoOpen = (o.autoOpen === undefined) ? true : !!o.autoOpen;
+    var sig = rowsSig(rec.rows);
+    if (autoOpen && rec.rows.length && sig && sig !== rec.autoSig) {
+      rec.autoSig = sig;
+      if (!isOpen(rec)) setTimeout(function () { openModal(rec); }, 0);
+    }
+    if (isOpen(rec) && rec.pool) {
+      rec.pool.setImages(imgsFromRows(rec.rows, rec.cfg), { title: "" });
+      var sub = qIn(rec.ov, ".pf-modal-sub");
+      if (sub) sub.textContent = "本轮 " + rec.rows.length + " 行 · 点图选择 / Shift 连选";
+    }
+    updateLaunch(rec);
+    return rec;
+  }
+
+  /* 导入完成后调用：清池子、按钮一起收起来 */
+  function resetImportPool(host) {
+    var key = host && host.id;
+    var rec = key ? POOLS[key] : null;
+    if (rec) {
+      rec.rows = [];
+      rec.autoSig = "";
+      updateLaunch(rec);
+      if (rec.pool) rec.pool.clear();
+      closeModal(rec);
+      return;
+    }
+    if (host && host.__pfPool) host.__pfPool.clear();
+  }
+
   window.PrintFlag = {
     /* 供其它模块 / 测试使用 */
     autoIsPrint: autoIsPrint,
@@ -478,6 +711,11 @@
     loadFlags: loadFlags,
     mark: mark,
     mount: mount,
+    /* 导入预览池（20261129A-02）：按钮 + 弹窗外壳，尺寸自适应 */
+    bindImportPool: bindImportPool,
+    resetImportPool: resetImportPool,
+    openImportPool: function (key) { return openModal(POOLS[key]); },
+    /* 兼容旧用法：直接挂成内联池子（弹窗改版后仅测试保留） */
     /* 导入预览池：把解析出来的表格行直接摆成核对池（期次 · 类目 作为一组）
        rows 里的字段：image_url / title（可无）/ period / leaf_category（可无） */
     mountImportPool: function (el, rows, opts) {

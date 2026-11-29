@@ -1,4 +1,4 @@
-/* 20261129A · 印花人工标记（导入预览池 + 后台补标）自检
+/* 20261129B · 印花人工标记（导入预览池 + 后台补标）自检
  *
  * 需求原文：
  *   「后台不是有一个隐藏印花款的标签吗，我希望在导入表格的时候，可以出来一个导入预览的池子，
@@ -179,14 +179,22 @@ console.log("二、人工标记优先");
   console.log("四、入口接线");
 
   /* ① 导入预览池：趋势上升榜 / 上新节奏 两个预览函数里都要挂 */
-  ok(/PrintFlag\.mountImportPool\(poolEl, rows, /.test(ARANK),
-    "趋势上升榜：解析完表格就在预览下方挂出核对池");
-  ok(/PrintFlag\.mountImportPool\(poolEl, rows, /.test(ARHY),
-    "上新节奏：解析完表格同样挂出核对池");
+  /* 20261129B-02：改为「按钮 + 弹窗」，尺寸自适应 */
+  ok(/PrintFlag\.bindImportPool\(\{/.test(ARANK),
+    "趋势上升榜：解析完表格调起核对池的按钮入口（弹窗，不再内联铺开）");
+  ok(/PrintFlag\.bindImportPool\(\{/.test(ARHY),
+    "上新节奏：解析完表格同样调起核对池的按钮入口");
   ok(/id="rank-print-pool"/.test(ADMINHTML) && /id="rm-print-pool"/.test(ADMINHTML),
     "两个预览容器都在后台页面上（榜单 / 上新节奏各一个）");
-  ok(/__pfPool\.clear\(\)/.test(ARANK) && /__pfPool\.clear\(\)/.test(ARHY),
-    "导入完成后核对池会被清空（标记已按地址存下，不用留在页面）");
+  ok(/id="rank-print-pool"[^>]*style="display:none"/.test(ADMINHTML)
+    && /id="rm-print-pool"[^>]*style="display:none"/.test(ADMINHTML),
+    "宿主容器默认隐藏（池子只在弹窗里出现，不再占表单的高度）");
+  ok(/id="rank-print-open"/.test(ADMINHTML) && /id="rm-print-open"/.test(ADMINHTML),
+    "两个入口按钮都在页面上（点了才弹窗）");
+  ok(/PrintFlag\.resetImportPool\(/.test(ARANK) && /PrintFlag\.resetImportPool\(/.test(ARHY),
+    "导入完成后清空并收起核对池（标记已按地址存下，不用留在页面）");
+  ok(!/mountImportPool\(poolEl, rows, /.test(ARANK) && !/mountImportPool\(poolEl, rows, /.test(ARHY),
+    "两个预览函数里不再内联挂池子（否则又会长在表单下方）");
   /* 反向：清空必须发生在导入成功之后，不能把标记一起清掉 */
   ok(!/setPrintFlags\(\[\]\)|print_flags = \{\}/.test(PF),
     "没有任何「清空全部标记」的代码路径（导入不该抹掉历史补标）");
@@ -204,8 +212,8 @@ console.log("二、人工标记优先");
   ok(/data-target="printflag-card"/.test(ADMINHTML), "侧栏有「印花补标」入口");
   ok(/"printflag-card": ""/.test(ADMINJS), "任一管理员都能进（不绑专区，只有图上圈选、不改他人数据）");
   ok(/PrintFlagAdmin\.init/.test(ADMINJS), "首次进面板才挂载（不会一进后台就多一次请求）");
-  ok(/admin-printflag\.js\?v=20261129A/.test(ADMINHTML), "补标面板脚本已引入后台");
-  ok(/print-flag\.js\?v=20261129A/.test(ADMINHTML), "核对池脚本已引入后台（且在 admin 系列之前）");
+  ok(/admin-printflag\.js\?v=20261129B/.test(ADMINHTML), "补标面板脚本已引入后台");
+  ok(/print-flag\.js\?v=20261129B/.test(ADMINHTML), "核对池脚本已引入后台（且在 admin 系列之前）");
   ok(ADMINHTML.indexOf("print-flag.js") < ADMINHTML.indexOf("admin-rank.js"),
     "脚本顺序：核对池先于榜单面板（否则解析完挂不上池子）");
 
@@ -231,8 +239,8 @@ console.log("二、人工标记优先");
   let stale = [];
   pages.forEach((f) => {
     const h = fs.readFileSync(f, "utf8");
-    if (!/20261129A/.test(h)) stale.push(f);
-    if (/\?v=20261125A/.test(h)) stale.push(f + "(旧戳)");
+    if (!/20261129B/.test(h)) stale.push(f);
+    if (/\?v=20261129A/.test(h)) stale.push(f + "(旧戳)");
   });
   ok(stale.length === 0, "六个前台页面版本戳都已升级（不会读到旧脚本）", stale.join(","));
 

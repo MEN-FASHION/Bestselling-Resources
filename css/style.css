@@ -8034,6 +8034,54 @@ body.front[data-img-size="l"] .mv-card-meta { font-size: 13px; padding: 9px 12px
   background: #f7f5ee; border-radius: 6px;
 }
 
+/* ============================================================================
+ * 20261129A-02 · 导入预览池的弹窗外壳
+ * ----------------------------------------------------------------------------
+ * 池子从「表单下方内联」改为「点按钮弹窗」：解析完不再把页面拉长，导入按钮不会被挤走。
+ * 尺寸由 JS 按屏幕算（92vw / 90vh，带上限），CSS 这里只给上下限兜底；
+ * 图格沿用 .pf-grid 的 auto-fill，弹窗一变宽列数就自动重排。
+ * ==========================================================================*/
+.pf-launch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 2px; }
+.pf-launch-tip { font-size: 12px; color: #8a8474; line-height: 1.7; }
+
+body.pf-modal-open { overflow: hidden; }
+
+.pf-mask {
+  position: fixed; inset: 0; z-index: 9600;
+  background: rgba(24, 22, 18, .55);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.pf-modal {
+  position: relative; display: flex; flex-direction: column;
+  width: min(1480px, 92vw); height: min(940px, 90vh);
+  min-width: min(560px, 96vw); min-height: 320px;
+  max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  background: #fdfdfb; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, .38);
+}
+.pf-modal-head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; background: #faf8f2; border-bottom: 1px solid #e6e2d8;
+}
+.pf-modal-title { font-size: 15px; }
+.pf-modal-sub { font-size: 12px; color: #8a8474; }
+.pf-modal-act { margin-left: auto; display: flex; gap: 8px; flex: 0 0 auto; }
+.pf-modal-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px 16px; }
+/* 弹窗里的池子不再自带外框（外框交给弹窗），头部的标题由弹窗承担，只留统计 */
+.pf-modal-body .pf-pool { margin-top: 0; border: 0; padding: 0; background: transparent; }
+.pf-modal-body .pf-title { display: none; }
+.pf-modal-body .pf-head { justify-content: flex-start; }
+.pf-modal-body .pf-pager {
+  position: sticky; bottom: -16px; z-index: 2;
+  background: #fdfdfb; box-shadow: 0 -6px 10px -8px rgba(0, 0, 0, .25);
+}
+/* 右下角手动拖拽把手（拖过之后 JS 就不再自动跟随，点「自适应大小」恢复） */
+.pf-grip {
+  position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
+  cursor: nwse-resize; z-index: 3;
+  background: linear-gradient(135deg, transparent 0 46%, #c9c3b4 46% 54%, transparent 54% 66%, #c9c3b4 66% 74%, transparent 74%);
+}
+
 /* 印花补标面板的筛选项条 */
 .pf-filters {
   display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center;

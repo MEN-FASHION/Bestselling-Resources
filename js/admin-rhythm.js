@@ -531,6 +531,8 @@
 
   /* ---------- 解析文件 ---------- */
   async function onRankFileChange() {
+    /* 20261129C：换文件 = 新的一批，先把上一批的核对池状态清掉（新一批解析完会自动弹窗） */
+    try { if (window.PrintFlag && window.PrintFlag.resetImportPool) window.PrintFlag.resetImportPool($("#rm-print-pool")); } catch (e) { /* 忽略 */ }
     rankParsed = null;
     const btn = $("#rm-import");
     if (btn) btn.disabled = true;
@@ -669,18 +671,20 @@
     const btn = $("#rm-import");
     if (btn) btn.disabled = rows.length === 0;
 
-    /* 20261129A：导入预览 · 印花核对池（与趋势上升榜同一套控件） */
+    /* 20261129A：导入预览 · 印花核对池（与趋势上升榜同一套控件）
+       20261129A-02：同样改成「按钮 + 弹窗」，弹窗尺寸自适应屏幕。 */
     try {
-      if (window.PrintFlag && typeof window.PrintFlag.mountImportPool === "function") {
-        const poolEl = $("#rm-print-pool");
-        if (poolEl) {
-          const picked = ($("#rm-cat") && $("#rm-cat").value || "").trim();
-          window.PrintFlag.mountImportPool(poolEl, rows, {
-            title: "导入预览 · 印花核对池（本轮 " + rows.length + " 行）",
-            categoryOverride: picked,
-            per: 120
-          });
-        }
+      if (window.PrintFlag && typeof window.PrintFlag.bindImportPool === "function") {
+        const picked = ($("#rm-cat") && $("#rm-cat").value || "").trim();
+        window.PrintFlag.bindImportPool({
+          host: $("#rm-print-pool"),
+          button: $("#rm-print-open"),
+          tip: $("#rm-print-tip"),
+          rows: rows,
+          autoOpen: true,           /* 20261129C：解析完自动弹出印花核对窗 */
+          categoryOverride: picked,
+          per: 120
+        });
       }
     } catch (e) { /* 核对池异常不影响导入本身 */ }
   }
@@ -947,10 +951,11 @@
       $("#rm-file").value = "";
       $("#rm-file-tip").textContent = "";
       $("#rm-preview").innerHTML = "";
-      /* 20261129A：导入完成，核对池清空（标记已按图片地址存下） */
+      /* 20261129A：导入完成，核对池清空（标记已按图片地址存下）；20261129A-02：入口按钮一并收起 */
       try {
-        const _pool = $("#rm-print-pool");
-        if (_pool && _pool.__pfPool) _pool.__pfPool.clear();
+        if (window.PrintFlag && typeof window.PrintFlag.resetImportPool === "function") {
+          window.PrintFlag.resetImportPool($("#rm-print-pool"));
+        }
       } catch (e) { /* 忽略 */ }
       await loadRankBatches();
       /* 20261113P：和历史数据核对一次 —— 覆盖只清「本期次 · 本类目」，

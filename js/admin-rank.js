@@ -579,6 +579,8 @@
 
   /* ---------- 解析文件 ---------- */
   async function onRankFileChange() {
+    /* 20261129C：换文件 = 新的一批，先把上一批的核对池状态清掉（新一批解析完会自动弹窗） */
+    try { if (window.PrintFlag && window.PrintFlag.resetImportPool) window.PrintFlag.resetImportPool($("#rank-print-pool")); } catch (e) { /* 忽略 */ }
     rankParsed = null;
     const btn = $("#rank-import");
     if (btn) btn.disabled = true;
@@ -904,17 +906,20 @@
 
     /* 20261129A：导入预览 · 印花核对池。
        以前「隐藏印花款」只能靠打标结果自动判定，没打标的判不出来、打错的也改不动；
-       这里在导入前就能把印花款圈出来（标记按图片地址存，导入后一直生效）。 */
+       这里在导入前就能把印花款圈出来（标记按图片地址存，导入后一直生效）。
+       20261129A-02：不再铺在表单下方（会把页面拉得很长、导入按钮被推到屏幕外），
+       改为只留一个按钮，点它弹窗打开；弹窗尺寸自适应屏幕，图格随宽度重排。 */
     try {
-      if (window.PrintFlag && typeof window.PrintFlag.mountImportPool === "function") {
-        const poolEl = $("#rank-print-pool");
-        if (poolEl) {
-          window.PrintFlag.mountImportPool(poolEl, rows, {
-            title: "导入预览 · 印花核对池（本轮 " + rows.length + " 行）",
-            categoryOverride: pickedCat || "",
-            per: 120
-          });
-        }
+      if (window.PrintFlag && typeof window.PrintFlag.bindImportPool === "function") {
+        window.PrintFlag.bindImportPool({
+          host: $("#rank-print-pool"),
+          button: $("#rank-print-open"),
+          tip: $("#rank-print-tip"),
+          rows: rows,
+          autoOpen: true,           /* 20261129C：解析完自动弹出印花核对窗 */
+          categoryOverride: pickedCat || "",
+          per: 120
+        });
       }
     } catch (e) { /* 核对池异常不影响导入本身 */ }
   }
@@ -1321,10 +1326,12 @@
       $("#rank-file").value = "";
       $("#rank-file-tip").textContent = "";
       $("#rank-preview").innerHTML = "";
-      /* 20261129A：导入完成，核对池一并清空（标记已经按图片地址存下了，不用留在这里） */
+      /* 20261129A：导入完成，核对池一并清空（标记已经按图片地址存下了，不用留在这里）
+         20261129A-02：连弹窗与入口按钮一起收起来，回到干净的导入表单。 */
       try {
-        const _pool = $("#rank-print-pool");
-        if (_pool && _pool.__pfPool) _pool.__pfPool.clear();
+        if (window.PrintFlag && typeof window.PrintFlag.resetImportPool === "function") {
+          window.PrintFlag.resetImportPool($("#rank-print-pool"));
+        }
       } catch (e) { /* 忽略 */ }
       await loadRankBatches();
     } catch (e) {
