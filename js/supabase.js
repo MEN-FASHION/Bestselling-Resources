@@ -4126,6 +4126,9 @@ async removeTrendRecord(id) {
       const MUST = {
         rank_items: { site: 1, period_type: 1, period_label: 1, category: 1, image_url: 1 },
         rank_batches: { site: 1, period_type: 1, period_label: 1, category: 1 },
+        /* 20261129S：营销节点榜的两张表同一套必需维度，缺列时也要报错，不能静默把站点剔掉 */
+        event_items: { site: 1, period_type: 1, period_label: 1, category: 1, image_url: 1 },
+        event_batches: { site: 1, period_type: 1, period_label: 1, category: 1 },
       };
       return !!(MUST[table] && MUST[table][col]);
     },
@@ -6731,12 +6734,17 @@ async removeTrendRecord(id) {
   try { window.IMFIX = IMGFIX; } catch (e) {}
   try { setTimeout(function () { try { IMGFIX.hook(); } catch (e) {} }, 0); } catch (e) {}
 
+  /* 20261129S：底层客户端必须在这里暴露 —— 只有在 IIFE 内部才拿得到 client。
+     事故：原来这句话写在 IIFE 外面的文件末尾，那里 client 已经出了作用域，
+     每次加载都是 ReferenceError，又被 try/catch 吞掉 → window.__tbClient 永远是 undefined，
+     营销节点榜的数据层（event-data.js）一取数就报「数据层未就绪，请刷新页面」。 */
+  try { window.__tbClient = client; } catch (e) {}
   return API;
 })();
 
 
 // 经典脚本里的 const 不会自动挂到 window 上；显式暴露，供其它模块的 `window.SB` 守卫使用。
 try { window.SB = SB; } catch (e) {}
-/* 20261129R：把底层客户端暴露一份，供「营销节点榜」独立数据层（event-data.js）复用。
+/* 20261129S：这里原来有一句 try { window.__tbClient = client } —— 但 client 在 IIFE 内，
+   出了 IIFE 已经取不到，每次都静默失败。已挪到 IIFE 内 return API 之前，此处不再重复。
    只给本仓库自己的脚本用，不写进任何配置、不落盘。 */
-try { window.__tbClient = client; } catch (e) {}

@@ -19,6 +19,9 @@
      界面和台账都混在一起，很容易导错地方。现在三个专区各有自己的后台入口，
      这里固定写 rank 域，台账、类目清理、期次归并、数据自检也只作用于本域。 */
   const SOURCE = "event";
+  /* 20261129T：面板标题旁的版本徽标由这里写入 —— HTML 里留空，
+     所以「徽标是空的」= 浏览器在用旧版 js（这是刚踩过的坑：包已更新，页面还是旧脚本）。 */
+  const BUILD = "20261129T";
 
   let rankSites = [];     // [{id,name,sort_order}]
   let rankCats = [];      // 类目管理里的类目名
@@ -1281,10 +1284,16 @@
       const head = multi
         ? "已按时段与类目拆成 " + gf.groups.length + " 组（期次 " + nPeriod + " 个 · 类目 " + nCat + " 个）导入："
         : "导入完成：";
-      let msg = head
-        + "写入「" + Object.keys(catSet).map((c) => c || "其他").join("、") + "」类目 "
-        + (useMine ? "（站点 " + defaults.join("、") + "）" : "（按表格站点列归入）")
-        + "，写入 " + inserted + " 条";
+      let msg;
+      if (inserted === 0 && failed.length) {
+        /* 全部失败时不再拼「写入「」类目，写入 0 条」这种看不懂的半句 */
+        msg = head + "一条都没写进库 —— " + failed.length + " 组全部失败";
+      } else {
+        msg = head
+          + "写入「" + Object.keys(catSet).map((c) => c || "其他").join("、") + "」类目 "
+          + (useMine ? "（站点 " + defaults.join("、") + "）" : "（按表格站点列归入）")
+          + "，写入 " + inserted + " 条";
+      }
       if (mode === "replace" && clearedItems > 0) msg += "（已替换旧数据 " + clearedItems + " 条）";
       if (mode === "append" && skippedExisting > 0) msg += "（库里已存在 " + skippedExisting + " 条未重复写入）";
       if (mergedInFile > 0) msg += "（表内同图重复 " + mergedInFile + " 次，已合并）";
@@ -2388,6 +2397,8 @@
   /* ---------- 事件绑定（script 顺序保证本文件在 admin.js 之后加载） ---------- */
   function bindRankPanel() {
     if (!$("#event-card")) return;
+    const _vb = $("#ev-build");
+    if (_vb) _vb.textContent = "v" + BUILD;
 
     const siteAdd = $("#ev-site-add");
     if (siteAdd) siteAdd.onclick = async () => {

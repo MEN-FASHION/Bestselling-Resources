@@ -20,7 +20,53 @@ function _evClient() {
   if (!client) throw new Error("数据层未就绪，请刷新页面");
   return client;
 }
-window.SBX_EV = Object.create(window.SBX || {});
+
+/* 站点清单（rank_sites）与地区分组是全站共用的一份，节点榜不另建一套：
+   直接借用榜单域的实现，两个专区看到的是同一批站点。 */
+function _sbShared() {
+  var s = window.SB;
+  if (!s || typeof s.addRankSite !== "function") throw new Error("数据层未就绪，请刷新页面");
+  return s;
+}
+
+/* 20261129S：errHint 是 supabase.js 里 IIFE 内的私有函数，脚本外面拿不到。
+   本文件多处用它把「缺列」翻译成能照做的提示，此前一走到这些分支就变成
+   ReferenceError: errHint is not defined（提示没了，只剩一句莫名报错）。这里自带一份。 */
+/* 20261129T：expandPeriods 也是 supabase.js IIFE 内的私有函数，脚本外面调不到。
+   事故：导入时 listRankItems 一带 periods 就抛 ReferenceError: expandPeriods is not defined，
+   整组直接记成「失败」，导入结果永远是「写入 0 条」。
+   节点榜的口径是「节点名原样比对」，所以这里**不做期次写法展开**（避免把「2026双11」
+   展开成一堆月份写法），只把原始写法与去空白后的写法一起带上，防止库里留了尾随空格。
+   函数名与榜单域一致，代码上下文不用改。 */
+function expandPeriods(list) {
+  var out = [];
+  (list || []).forEach(function (v) {
+    var raw = String(v == null ? "" : v);
+    var s = raw.trim();
+    if (!s) return;
+    if (out.indexOf(s) < 0) out.push(s);
+    if (raw !== s && out.indexOf(raw) < 0) out.push(raw);
+  });
+  return out.length ? out : (list || []);
+}
+
+function errHint(err, prefix) {
+  const msg = String((err && (err.message || err.details || err.hint)) || "");
+  const base = prefix || "操作失败";
+  if (!msg) return base + "：请稍后重试";
+  if (/schema cache|does not exist/i.test(msg)
+      && /['"](site|node_date|source|title|period_label|period_type|category|image_url)['"]/i.test(msg)) {
+    return base + "：数据库缺少必需列，请先执行 sql/patch_20261129R_event_zone.sql 后刷新重试（" + msg + "）";
+  }
+  return base + "：" + msg;
+}
+/* 20261129S：原型必须挂到 window.SB 上。
+   事故：这里原写成 Object.create(window.SBX || {})，而全站从来没有给 window.SBX 赋过值
+   （只暴露了 window.SB）→ 原型是个空对象 → 凡是没在本文件里显式写出来的方法全部不存在，
+   后台点「新增站点」直接抛 SBX_EV.addRankSite is not a function。
+   换成 window.SB 之后，_srcCond / _missMark / _safeInsert / _dropMiss 这些通用工具自然继承；
+   凡涉及「读写哪张表」的方法，下面一律再显式覆盖成 event_*，绝不落到 rank_* 上。 */
+window.SBX_EV = Object.create(window.SB || window.SBX || {});
 
 Object.assign(window.SBX_EV, {
     async listRankItems(filter) {
@@ -154,7 +200,9 @@ Object.assign(window.SBX_EV, {
       return out;
     },
     async rankFacetsByType(periodType) {
-      const all = await this.rankFacets();
+      /* 20261129S：这里原来调 this.rankFacets() —— 那是榜单域的 RPC（rank_facets 聚合的是榜单表），
+         在节点榜里会把趋势上升榜的期次/类目/站点当成自己的。改成走本域的取数。 */
+      const all = await this.rankFacetsBySource("event");
       const out = {
         sites: (all && all.sites) || [],
         periods: (all && all.periods) || [],
@@ -1086,6 +1134,122 @@ Object.assign(window.SBX_EV, {
       const { data, error } = await _evClient().from("rank_sites").select("name");
       if (error) throw new Error(error.message || "读取站点失败");
       return sort(data);
+    },
+
+    /* ================= 20261129S：补齐「站点维护」与「表结构探测」 =================
+       事故：营销节点榜后台点「新增站点」没反应，只在顶部报
+       「SBX_EV.addRankSite is not a function」；同一批缺失还有删站点、站点改名、
+       排序上移下移、标题列体检、批次 source 列探测。
+       站点清单是全站共用（rank_sites），这三件事直接借用榜单域的实现； */
+    async addRankSite(name) { return _sbShared().addRankSite(name); },
+    async removeRankSite(name) { return _sbShared().removeRankSite(name); },
+    async updateRankSiteById(id, patch) { return _sbShared().updateRankSiteById(id, patch); },
+
+    /* 站点改名要搬数据：搬的是 event_items / event_batches（不是榜单表）。
+       口径与榜单域一致：先复制成功、再删原数据；目标站点已有数据则拒绝执行，绝不静默合并。 */
+    async renameRankSiteData(oldName, newName) {
+      const from = String(oldName || "").trim(), to = String(newName || "").trim();
+      if (!to || to === from) return 0;
+      const exist = await this._countRankItems({ site: to });
+      if (exist > 0) throw new Error("站点「" + to + "」已存在 " + exist + " 条数据，为避免覆盖丢失，未执行改名。请换一个名称，或先删除该站点的数据。");
+      let moved = 0;
+      for (let round = 0; round < 100; round++) {
+        const rows = await this.listRankItems({ sites: [from], limit: 500 });
+        if (!rows.length) break;
+        const news = rows.map((r) => { const o = Object.assign({}, r, { site: to }); delete o.id; delete o.created_at; return o; });
+        const ids = await this._insertRankItemsStrict(news);
+        if (ids.length !== news.length) {
+          if (ids.length) await this.deleteRankItemsByIds(ids);
+          throw new Error("改名中止：新数据未完整写入（预期 " + news.length + " 条，实际 " + ids.length + " 条），原数据已保留。");
+        }
+        await this.deleteRankItemsByIds(rows.map((r) => r.id));
+        moved += rows.length;
+        if (rows.length < 500) break;
+      }
+      if (moved) this._lastSiteRenameCount = moved;
+      try {
+        const { data } = await _evClient().from("event_batches")
+          .select("id, period_type, period_label, category, site, rows, skipped, source, node_date").eq("site", from);
+        for (const b of (data || [])) {
+          const payload = { period_type: b.period_type, period_label: b.period_label, category: b.category,
+                            site: to, rows: b.rows, skipped: b.skipped };
+          if (b.source !== undefined && b.source !== null) payload.source = b.source;
+          if (b.node_date !== undefined && b.node_date !== null) payload.node_date = b.node_date;
+          const { error: ie } = await _evClient().from("event_batches").insert(payload);
+          if (ie) throw new Error(ie.message || "批次写入失败");
+          await _evClient().from("event_batches").delete().eq("id", b.id);
+        }
+      } catch (e) { /* 批次仅作展示，失败忽略（条目已迁移成功） */ }
+      return moved;
+    },
+
+    /* 下面三个是「按表算」的工具，继承来的版本写死 rank_*，必须在本域改成 event_*：
+       不改的后果比报错更糟 —— 类目合并 / 期次改名会把节点数据悄悄写进榜单表。 */
+    async _countRankItems(opt) {
+      const o = opt || {};
+      try {
+        let q = _evClient().from("event_items").select("id", { count: "exact", head: true });
+        if (o.site) q = q.eq("site", o.site);
+        const ps = o.periods || [];
+        if (ps.length === 1) q = q.eq("period_label", ps[0]);
+        else if (ps.length > 1) q = q.in("period_label", ps);
+        if (o.periodType) q = q.eq("period_type", o.periodType);
+        const src = o.source || "";
+        if (src && await this.rankSourceColumn()) q = this._srcCond(q, src);
+        const { count, error } = await q;
+        if (error) return 0;
+        return count || 0;
+      } catch (e) { return 0; }
+    },
+    async _insertRankItemsStrict(rows) {
+      const list = (rows || []).filter(Boolean);
+      const ids = [];
+      for (let i = 0; i < list.length; i += 200) {
+        const ins = await this._safeInsert("event_items", list.slice(i, i + 200), "id");
+        if (ins.error) throw new Error(errHint(ins.error, "写入榜单数据失败"));
+        (ins.data || []).forEach((d) => ids.push(d.id));
+      }
+      return ids;
+    },
+    /* source / title 列探测也各问各表：拿榜单表的结论去套节点表，缺列时会整条 400 */
+    async rankSourceColumn() {
+      if (this._srcColOk !== null && this._srcColOk !== undefined) return this._srcColOk;
+      try {
+        const { data } = await _evClient().from("event_items").select("*").limit(1);
+        const row = (data && data[0]) || null;
+        if (row) this._srcColOk = Object.prototype.hasOwnProperty.call(row, "source");
+        else {
+          const r2 = await _evClient().from("event_items").select("source").limit(1);
+          this._srcColOk = !r2.error;
+        }
+      } catch (e) { this._srcColOk = false; }
+      return this._srcColOk;
+    },
+    async rankBatchSourceColumn() {
+      if (this._batchSrcColOk !== null && this._batchSrcColOk !== undefined) return this._batchSrcColOk;
+      try {
+        const { data, error } = await _evClient().from("event_batches").select("*").limit(1);
+        if (error) { this._batchSrcColOk = false; return false; }
+        const row = (data && data[0]) || null;
+        if (row) this._batchSrcColOk = Object.prototype.hasOwnProperty.call(row, "source");
+        else {
+          const r2 = await _evClient().from("event_batches").select("source").limit(1);
+          this._batchSrcColOk = !r2.error;
+        }
+      } catch (e) { this._batchSrcColOk = false; }
+      return this._batchSrcColOk;
+    },
+    async probeRankTitleColumn() {
+      try {
+        const { error } = await _evClient().from("event_items").select("title").limit(1);
+        if (!error) return { ok: true, missing: false, message: "" };
+        const msg = String((error && error.message) || "");
+        if (/title/i.test(msg) && /(column|does not exist|schema|字段|列)/i.test(msg)) {
+          try { this._missMark("event_items", "title"); } catch (e) {}
+          return { ok: false, missing: true, message: msg };
+        }
+        return { ok: false, missing: false, message: msg };
+      } catch (e) { return { ok: false, missing: false, message: (e && e.message) || "" }; }
     },
 });
 
