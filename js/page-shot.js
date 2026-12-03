@@ -25,11 +25,13 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261129P";
+  var BUILD = "20261129R";
 
   /* 各专区的按钮挂点（工具条）与取景范围（内容区） */
   var ZONES = {
     rank: { label: "趋势上升榜", bar: "#rk-bar", root: "#rk-body" },
+    /* 20261129R：营销节点榜与榜单页同一套 DOM 结构，直接复用同一组选择器 */
+    event: { label: "营销节点榜", bar: "#rk-bar", root: "#rk-body" },
     rhythm: { label: "上新节奏", bar: "#rk-bar", root: "#rk-body" },
     compare: { label: "渠道对比", bar: "#cmp-bar", root: "#cmp-body" },
     shein: { label: "S 专区", bar: "#cz-bar", root: "#cz-body" },
@@ -45,7 +47,7 @@
 
   /* 20261114T：只有趋势上升榜 / 上新节奏的整页图要带文字；
      其余专区（渠道对比 / S / P / T 专区 / 品牌动向 / 视觉专区）只出图，一个字不画。 */
-  var TEXT_KEEP = { rank: 1, rhythm: 1 };
+  var TEXT_KEEP = { rank: 1, event: 1, rhythm: 1 };
 
   var ST = { key: "", cfg: null, allowed: false, btn: null, obs: null, busy: false, textless: true };
 

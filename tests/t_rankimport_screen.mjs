@@ -18,7 +18,7 @@ ok(/looksLikeRank/.test(src), "存在榜单表识别分支");
 ok(/请到页面最上方的「导入榜单」区域上传它/.test(src), "提示里直接指明正确入口");
 ok(/「图片URL」\+ 打标维度列|「图片URL」/.test(src), "说明回填只认哪两类列");
 ok(/setTip\(null, msg, false\)/.test(src) && /looksLikeRank\) \{[\s\S]{0,400}?return;/.test(src), "识别到传错表时立即返回，不再继续走回填流程");
-ok(/looksLikeRank[\s\S]{0,300}?\$\("#rank-tag-import"\)\.disabled = true/.test(src), "传错表时导入按钮置灰，避免继续误操作");
+ok(/looksLikeRank[\s\S]{0,300}?(\$\("#rank-tag-import"\)|el\("import"\))\.disabled = true/.test(src), "传错表时导入按钮置灰，避免继续误操作");
 
 console.log("二、「有效 0 张」必须给出原因");
 ok(/res\.bad && res\.bad\.length/.test(src), "读取被跳过的行数");

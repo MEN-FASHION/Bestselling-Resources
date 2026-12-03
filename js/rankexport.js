@@ -21,6 +21,21 @@
  * 改正个别打错的图时：范围选 done + 关键词输入该图地址，即可只导出这一张。
  * ==========================================================================*/
 (function () {
+  /* 20261129R：「营销节点榜」也要用同一套导出打标表。
+     两个专区的数据在不同表里（rank_items / event_items），元素 id 前缀也不同
+     （rank-export-* / ev-export-*），所以把「前缀 + 数据源」抽成一个当前域，
+     点哪个面板的按钮就切到哪个域，其余逻辑一行都不用分叉。 */
+  var DOMAINS = {
+    "rank-": { source: "rank", tag: "" },
+    "ev-": { source: "event", tag: "event" },
+  };
+  var PREFIX = "rank-";
+  function useDomain(prefix) { if (DOMAINS[prefix]) PREFIX = prefix; return DOMAINS[PREFIX]; }
+  function curDomain() { return DOMAINS[PREFIX] || DOMAINS["rank-"]; }
+  /* 本域的数据接口：条目表不同，方法名不变 */
+  function api() { return (curDomain().source === "event" && window.SBX_EV) ? window.SBX_EV : SB; }
+  function el(name) { return document.getElementById(PREFIX + "export-" + name); }
+
   var COLS = [
     "图片URL", "类目", "叶子类目", "出现期次", "站点", "最优位次", "最高环比%", "打标状态",
     "风格", "视觉-背景", "视觉-画面构成", "视觉-呈现主体",
@@ -413,11 +428,11 @@
   /* 读后台表单里的导出选项 */
   function optsFromDom() {
     var q = function (s) { return document.querySelector(s); };
-    var sc = q("#rank-export-scope");
-    var ct = q("#rank-export-cat");
-    var kw = q("#rank-export-kw");
-    var sp = q("#rank-export-split");
-    var lv = q("#rank-export-split-level");
+    var sc = el("scope");
+    var ct = el("cat");
+    var kw = el("kw");
+    var sp = el("split");
+    var lv = el("split-level");
     return {
       scope: sc ? sc.value : "todo",
       category: ct ? String(ct.value || "").trim() : "",
@@ -426,16 +441,18 @@
       splitLevel: (lv && lv.value === "leaf") ? "leaf" : "cat",
       /* 20261109H：按周（月度则按月）导出。选定期次后只查这一期，数据量小、速度也快，
          更重要的是不再受单次读取上限影响 —— 分期导永远取不到"被截断"的那一半。 */
-      period: (function () { var p = q("#rank-export-period"); return p ? String(p.value || "").trim() : ""; })()
+      period: (function () { var p = el("period"); return p ? String(p.value || "").trim() : ""; })()
     };
   }
 
   /* 按需取数：指定了期次就只取那一期，否则全量（此时才可能碰到上限） */
   async function fetchDetail(o, maxRows) {
     var f = { max: maxRows || 200000 };
+    /* 数据域：event 只在 event_items 里取；rank 保持原样（含未标专区的历史数据） */
+    if (curDomain().source === "event") { f.source = "event"; f.periodType = "event"; }
     if (o && o.period) f.periods = [o.period];
     if (o && o.periodType) f.periodType = o.periodType;
-    return await SB.listRankItems(f);
+    return await api().listRankItems(f);
   }
 
   /* 文件名里不能出现的字符统一换掉，避免 zip 内文件名非法 */
@@ -478,12 +495,12 @@
      想针对某一类优化时不好判断先做哪一类。 */
   var CAT_CACHE = null;
   async function loadCats(force) {
-    var sel = document.querySelector("#rank-export-cat");
+    var sel = el("cat");
     if (!sel) return;
     try {
       if (!CAT_CACHE || force) {
         /* 导出必须是全量：这里把单次读取上限再放宽，避免"最新几周被截掉" */
-      var detail = await SB.listRankItems({ max: 200000 });
+      var detail = await api().listRankItems({ max: 200000 });
         var urls = detail.map(function (r) { return r.image_url; });
         var tagMap = {};
         try { tagMap = await SB.listRankTagRows(urls); } catch (e) { tagMap = {}; }
@@ -540,7 +557,7 @@
       + '<tbody>' + rows + '</tbody></table>';
     Array.prototype.forEach.call(box.querySelectorAll("tr[data-cat]"), function (tr) {
       tr.onclick = function () {
-        var sel = document.querySelector("#rank-export-cat");
+        var sel = el("cat");
         if (sel) { sel.value = tr.getAttribute("data-cat"); sel.dispatchEvent(new Event("change")); }
       };
     });
@@ -556,7 +573,7 @@
     var old = btn ? btn.textContent : "";
     if (btn) { btn.disabled = true; btn.textContent = "导出中…"; }
     /* 提示可以指到别的容器（月度面板有自己的一块提示位），默认仍是周度面板那个 */
-    var tip = document.querySelector(o.tipSelector || "#rank-export-tip");
+    var tip = document.querySelector(o.tipSelector || "") || el("tip");
     function say(msg, ok) {
       if (!tip) return;
       tip.textContent = msg || "";
@@ -676,19 +693,25 @@
        导出提示「导出模块未加载」，强刷也没用。只导出真正还存在的成员。 */
     catStats: catStats, loadCats: loadCats, hitCat: hitCat,
     buildBookSplit: buildBookSplit, safeSheetName: safeSheetName,
-    CRAFT_GUIDE: CRAFT_GUIDE, CRAFT_HINT: CRAFT_HINT
+    CRAFT_GUIDE: CRAFT_GUIDE, CRAFT_HINT: CRAFT_HINT,
+    /* 20261129R：给「营销节点榜」面板切换数据域用 */
+    useDomain: useDomain, curDomain: curDomain
   };
 
-  document.addEventListener("DOMContentLoaded", function () {
-    var btn = document.getElementById("rank-export-btn");
-    if (btn) btn.addEventListener("click", function () { exportAll(btn); });
-    var pv = document.getElementById("rank-export-preview");
-    if (pv) pv.addEventListener("click", async function () {
-      var tip = document.querySelector("#rank-export-tip");
+  /* 两个专区各绑一次：点哪个面板的按钮，就先把数据域切到那个专区再干活。
+     趋势上升榜（rank-export-*）行为完全不变；营销节点榜走 ev-export-*。 */
+  function bindDomain(prefix) {
+    var btn = document.getElementById(prefix + "export-btn");
+    if (btn) btn.addEventListener("click", function () { useDomain(prefix); exportAll(btn); });
+    var pv = document.getElementById(prefix + "export-preview");
+    if (!pv) return;
+    pv.addEventListener("click", async function () {
+      useDomain(prefix);
+      var tip = document.getElementById(prefix + "export-tip");
       try {
         var o = optsFromDom();
         if (o.split && !o.category) {
-          var dd = await SB.listRankItems({ max: 200000 });
+          var dd = await api().listRankItems({ max: 200000 });
           var uu = dd.map(function (r) { return r.image_url; });
           var tm = {};
           try { tm = await SB.listRankTagRows(uu); } catch (e) { tm = {}; }
@@ -705,12 +728,17 @@
         if (tip) {
           tip.textContent = "榜单共 " + st.total + " 张图：未打标 " + st.todo + " / 部分 " + st.partial
             + " / 已打标 " + st.done + "；按当前范围将导出 " + st.picked + " 张"
-            + (st.truncated ? "（⚠ 条目数超过单次读取上限，统计的只是较早的一部分，最新期次可能没算进来）" : "");
+            + (st.truncated ? "（⚠ 条目数超过单次读取上限，统计的只是较早的一部分，"
+              + (prefix === "ev-" ? "最新节点可能没算进来）" : "最新期次可能没算进来）") : "");
           tip.className = "rank-file-tip" + (st.truncated ? "" : " good");
         }
       } catch (e) {
         if (tip) { tip.textContent = "统计失败，请重试"; tip.className = "rank-file-tip bad"; }
       }
     });
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    bindDomain("rank-");
+    bindDomain("ev-");
   });
 })();

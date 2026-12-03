@@ -21,7 +21,7 @@ ok("月度默认「全部月份」", /id="rm-tag-period"><option value="">全部
 ok("说明里讲清按周导出不受上限影响", /只导这一期/.test(A) && /不受单次读取上限影响/.test(A));
 
 console.log("二、取数真的收窄（关键）");
-ok("选项读取包含 period", /period: \(function \(\) \{ var p = q\("#rank-export-period"\);/.test(E));
+ok("选项读取包含 period", /period: \(function \(\) \{ var p = el\("period"\);/.test(E));
 ok("有按需取数的封装", /async function fetchDetail\(o, maxRows\)/.test(E));
 ok("选中期次时带 periods 条件", /if \(o && o\.period\) f\.periods = \[o\.period\];/.test(E));
 ok("导出主流程走按需取数", /var detail = await fetchDetail\(o\);/.test(E));

@@ -45,10 +45,11 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261129P";
+  var BUILD = "20261129R";
 
   var LABELS = {
     rank: "趋势上升榜",
+    event: "营销节点榜",
     rhythm: "上新节奏",
     pinterest: "P 专区",
     shein: "S 专区",
@@ -65,7 +66,7 @@
   /* 20261114T：只有这两个专区的导出要带文字（列头、期次、位次角标、类目/月度），
      其余专区导出的网页与海报一律「只出图、不出字」—— 拿去做图集/对外素材时，
      屏幕上的类目名、张数、筛选摘要都是噪音。 */
-  var TEXT_KEEP_ZONES = { rank: 1, rhythm: 1, merge: 1 };   /* 合并对比要保留列头月份（去年同期 / 目标月），否则同期对照看不懂 */
+  var TEXT_KEEP_ZONES = { rank: 1, event: 1, rhythm: 1, merge: 1 };   /* 节点榜同理：列头是节点名，去掉就看不出对比的是哪个节点 */   /* 合并对比要保留列头月份（去年同期 / 目标月），否则同期对照看不懂 */
 
   var state = {
     zone: "",

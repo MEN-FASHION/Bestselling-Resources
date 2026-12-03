@@ -23,6 +23,7 @@ let PERM_ZONES = [
   { key: "fav", label: "我的收藏" },
   { key: "notice", label: "公告" },
   { key: "rank", label: "趋势上升榜" },
+  { key: "event", label: "营销节点榜" },
   { key: "rhythm", label: "上新节奏" },
   { key: "movement", label: "品牌动向" },
   { key: "pinterest", label: "P 专区" },

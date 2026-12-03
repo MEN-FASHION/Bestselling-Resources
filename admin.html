@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>视觉与趋势管理系统</title>
-<link rel="stylesheet" href="css/style.css?v=20261129P">
-<link rel="stylesheet" href="vendor/quill.snow.css?v=20261129P">
+<link rel="stylesheet" href="css/style.css?v=20261129R">
+<link rel="stylesheet" href="vendor/quill.snow.css?v=20261129R">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
     /* ==== 后台营销时间轴 自包含兜底样式 ==== */
@@ -115,6 +115,7 @@
           <a class="nav-item" data-target="bestseller-card">BESTSELLER</a>
         <a class="nav-item" data-target="movement-card">品牌动向</a>
         <a class="nav-item" data-target="rank-card">趋势上升榜</a>
+        <a class="nav-item" data-target="event-card">营销节点榜</a>
         <a class="nav-item" data-target="rhythm-card">上新节奏</a>
         <a class="nav-item" data-target="pinterest-card">P 专区</a>
         <a class="nav-item" data-target="shein-card">S 专区</a>
@@ -880,6 +881,242 @@
           </div>
           <div id="bestseller-trash-list" class="bestseller-grid-admin bestseller-list"></div>
         </div>
+      </div>
+
+      <div class="panel-card hidden" id="event-card">
+        <div class="rkadm-head">
+          <div>
+            <h3>营销节点榜 · 榜单管理工作台</h3>
+            <p class="hint">左边维护<b>国家站点</b>与<b>营销节点</b>，右边就是前台的样子 —— 改完即时可见。名称直接点一下就能改；<b>每行左边的 ◉ / ◌ 决定该站点 / 该节点在前台是否展示</b>（隐藏后前台不再出现，数据保留，随时可恢复）。</p>
+          </div>
+          <div class="rkadm-head-act">
+            <button id="evadm-refresh" class="btn-ghost" type="button">刷新数据</button>
+            <button id="evadm-open-front" class="btn-primary" type="button">前台打开</button>
+          </div>
+        </div>
+
+        <div class="rkadm-split">
+          <div class="rkadm-col">
+            <section class="rkadm-sec">
+              <h4>国家站点 <span class="rkadm-tip">点名称即改，↑↓ 排序，◉/◌ 控制前台是否展示</span></h4>
+              <div class="rkadm-add">
+                <input id="ev-site-new" type="text" placeholder="输入站点名，例如：美国">
+                <button id="ev-site-add" class="btn-primary small" type="button">＋ 新增</button>
+              </div>
+              <div id="ev-site-list" class="rkadm-list"></div>
+            </section>
+            <section class="rkadm-sec">
+              <h4>地区分组 <span class="rkadm-tip">把多个国家并成一个地区（如「欧洲」），前台可整区对比，也可只挑其中一个国家</span></h4>
+              <div class="rkadm-add">
+                <input id="ev-group-new" type="text" placeholder="输入地区名，例如：欧洲">
+                <button id="ev-group-add" class="btn-primary small" type="button">＋ 新增</button>
+              </div>
+              <div id="ev-group-list" class="rkadm-list"></div>
+            </section>
+            <section class="rkadm-sec">
+              <h4>营销节点 <span class="rkadm-tip">按节点日期排列 · 点名称改节点名 · ◉/◌ 控制前台是否展示</span></h4>
+              <div id="ev-period-list" class="rkadm-list"></div>
+            </section>
+            <section class="rkadm-sec">
+              <h4>前台展示 · 图案印花款 <span class="rkadm-tip">关闭后含印花图案的款在前台整款不展示（榜单 / 统计 / 报告一起变）</span></h4>
+              <p class="hint">识别依据按「有没有图案」判：图案类型不是「纯色/无图案」或纯配色、图案元素写了具体内容（字母 / 文字标语 / 卡通人物 / 花朵…）、二次工艺属印花 / 烫画 / 烫金 / 烫钻这类，任一处命中即算图案款。<b>章仔、织唛、印花标、烫标、皮标、绣标、肩章、臂章</b>这类辅料 / 标牌，以及拉链、荷叶边这类结构件，都不属于图案，不会被隐藏。与「视觉专区 → 标签管理」里的是同一个开关。</p>
+              <div id="ev-pattern-print-switch" class="frontend-dim-switches"></div>
+              <p class="hint" id="ev-pattern-print-note"></p>
+            </section>
+          </div>
+
+          <div class="rkadm-col rkadm-col--main">
+            <section class="rkadm-sec rkadm-sec--pv">
+              <h4>实时预览 · 前台所见
+                <span class="rkadm-sec-act">
+                  <button id="evadm-pv-reload" class="btn-ghost small" type="button">刷新</button>
+                  <button id="evadm-pv-full" class="btn-ghost small" type="button">全屏</button>
+                </span>
+              </h4>
+              <div class="rkadm-pv-bar">
+                <label>类目<select id="evadm-pv-cat"></select></label>
+                <label>国家<select id="evadm-pv-site"></select></label>
+                <label>节点<select id="evadm-pv-period"></select></label>
+                <label>对比<select id="evadm-pv-mode"><option value="h">横向 · 国家对比</option><option value="v">纵向 · 时间对比</option><option value="c">横向 · 类目对比</option></select></label>
+                <label>图幅<select id="evadm-pv-size"><option value="s">小</option><option value="m" selected>中</option><option value="l">大</option></select></label>
+              </div>
+              <div id="evadm-pv-hint" class="rkadm-pv-hint"></div>
+              <div class="rkadm-frame"><iframe id="evadm-pv-frame" title="前台实时预览" src="event.html"></iframe></div>
+            </section>
+          </div>
+        </div>
+
+        <section class="rkadm-sec">
+          <h4>上传榜单表格</h4>
+          <p class="hint">Excel 需含「叶子类目名称 / 销量站点 / 首图url / 环比绝对值 / 环比比例」五列，系统自动打「潜力机会 / 趋势爆款 / 节点激增」标签。</p>
+          <div class="rank-grid">
+            <label class="rank-field">
+              <span>营销节点名（<b>必填</b>）</span>
+              <span class="rank-inline">
+                <input id="ev-node-name" type="text" list="ev-node-options" style="min-width:200px"
+                       placeholder="例如：2026黑五 / 2026双11 / 2026圣诞">
+                <datalist id="ev-node-options"></datalist>
+              </span>
+            </label>
+            <label class="rank-field">
+              <span>节点日期（可选，用于前台排序）</span>
+              <span class="rank-inline">
+                <input id="ev-node-date" type="date">
+                <span class="rank-week-out" id="ev-node-hint">不填也能用</span>
+              </span>
+            </label>
+            <input id="ev-period-label" type="hidden" value="">
+            <label class="rank-field">
+              <span>类目</span>
+              <span class="rank-inline">
+                <select id="ev-cat" style="min-width:160px"></select>
+                <button id="ev-cat-add" class="btn-ghost" data-super="1" type="button" title="新增类目（改前台类目字典，仅超级管理员）">自定义添加</button>
+              </span>
+            </label>
+          </div>
+          <div class="rank-block-sub">
+            <span class="rank-sub-title">国家站点（<b>以这里勾选的为准</b>：勾了就整个表都归入你勾的站点，忽略表格里的「销量站点」列——欧盟这类合计表请勾「欧盟」；一个都不勾才按表格列逐行取，可多选）</span>
+            <div id="ev-site-defaults" class="rank-site-defaults"></div>
+          </div>
+          <div class="rank-block-sub">
+            <span class="rank-sub-title">本次导入只写入<b>营销节点榜</b>（节点名以上方填写为准；表格里自带「期次 / 节点」列也没关系，不会被用来建节点）</span>
+            <div class="rank-inline" style="padding-top:6px">
+              <span class="hint">营销节点榜与趋势上升榜<b>连表都是分开的</b>（各自一份上传台账与条目表）：这里的导入、台账、类目清理、节点归并、数据自检只作用于节点榜，不会影响趋势上升榜，反之亦然。</span>
+            </div>
+          </div>
+          <div class="rank-block-sub">
+            <span class="rank-sub-title">导入方式（<b>以本次上传的表格为准</b>：覆盖 = 先清掉「本节点 · 本类目 · 上面勾选的站点」下的旧数据再整表写入，有效行 200 就写 200 条，<b>不跟以前传的表格查重</b>；追加 = 保留旧数据、只补库里还没有的图）</span>
+            <div class="rank-inline" style="padding-top:6px">
+              <span class="rank-radios">
+                <label class="chk"><input type="radio" name="ev-mode" value="replace" checked> 覆盖（推荐）</label>
+                <label class="chk"><input type="radio" name="ev-mode" value="append"> 追加</label>
+              </span>
+            </div>
+          </div>
+          <div class="rank-inline">
+            <input id="ev-file" type="file" accept=".xlsx,.xls,.csv">
+            <button id="ev-import" class="btn-primary" type="button" disabled>导入榜单</button>
+            <button id="ev-undo" class="btn-ghost small" type="button" style="display:none">撤销本次导入</button>
+          </div>
+          <!-- 20261129N：人工印花标挪到「导入榜单」按钮正下方（原来在预览统计之后，要往下翻很久才看到） -->
+          <div id="ev-print-launch" class="pf-launch pf-launch-near" style="display:none">
+            <span class="pf-launch-label">人工印花标</span>
+            <button id="ev-print-open" class="btn-ghost small" type="button">圈出印花款</button>
+            
+            <span id="ev-print-tip" class="pf-launch-tip"></span>
+          </div>
+          <div id="ev-print-pool" class="pf-host" style="display:none"></div>
+          <!-- 20261129N：往期补标内嵌在这里（按类目 / 节点读以前传过的表，逐张标印花） -->
+          <div id="ev-past-inline" class="pp-inline"></div>
+          <div id="ev-undo-tip" class="rank-file-tip"></div>
+          <div id="ev-file-tip" class="rank-file-tip"></div>
+          <!-- 20261113P：本次到底写进哪个类目，一眼可见、随选择实时刷新 -->
+          <div id="ev-slot-echo" style="display:none"></div>
+          <div id="ev-preview" class="rank-preview"></div>
+          <!-- 20261113P：导入后核对「这几个节点里还有哪些其它类目」，并提供一次性清理 -->
+          <div id="ev-cat-alert" style="display:none"></div>
+        </section>
+
+        <section class="rkadm-sec">
+          <h4>① 导出打标表</h4>
+          <p class="hint">
+            导出属于管理动作，只在这里提供（前台不再有导出按钮）。一张图一行，标签列带出已打过的标，
+            另附「打标状态」列。<b>默认只导未打标的图</b>，所以导过一次、打完再导，不会把打过的又混进来。
+          </p>
+          <div class="rank-grid">
+            <label class="rank-field">
+              <span>导出范围</span>
+              <select id="ev-export-scope">
+                <option value="todo" selected>仅未打标（推荐）</option>
+                <option value="partial">仅打标不完整</option>
+                <option value="done">仅已打标（核对 / 改错用）</option>
+                <option value="all">全部（含已打标）</option>
+              </select>
+            </label>
+            <label class="rank-field">
+              <span>节点（按期导出，避开取数上限）</span>
+              <select id="ev-export-period"><option value="">全部节点</option></select>
+            </label>
+            <label class="rank-field">
+              <span>类目（可选）</span>
+              <select id="ev-export-cat"><option value="">全部类目</option></select>
+            </label>
+            <label class="rank-field">
+              <span>关键词（可选，匹配图片URL / 类目 / 叶子类目）</span>
+              <input id="ev-export-kw" type="text" placeholder="例如某个图片地址片段">
+            </label>
+            <label class="rank-field">
+              <span>按类目拆分成多个文件</span>
+              <span class="rank-inline">
+                <input id="ev-export-split" type="checkbox">
+                <select id="ev-export-split-level">
+                  <option value="cat" selected>按主类目拆</option>
+                  <option value="leaf">按叶子类目拆</option>
+                </select>
+              </span>
+            </label>
+          </div>
+          <p class="hint" style="margin-top:6px">
+            选定节点就<b>只导这一个</b>：数据量小、速度快，也不受单次读取上限影响；
+            分批打标时建议一期一期导。勾选「拆分」且「类目」保持「全部类目」时，每个类目生成一份 xlsx（含该类的打标表 / 明细 / 枚举参考），
+            打包成一个 zip 下载，适合把不同类目分给不同人分别优化。若已在「类目」里选定某一类，则仍导出该类的单份文件。
+          </p>
+          <details id="ev-cat-overview-wrap" style="margin:10px 0">
+            <summary style="cursor:pointer;font-weight:600">类目分布（先看哪一类没打满，再决定优化哪一类）</summary>
+            <div id="ev-cat-overview"></div>
+          </details>
+          <div class="rank-inline">
+            <button id="ev-export-preview" class="btn-ghost" type="button">先看会导出多少张</button>
+            <button id="ev-export-btn" class="btn-primary" type="button">导出打标表</button>
+          </div>
+          <div id="ev-export-tip" class="rank-file-tip"></div>
+        </section>
+
+        <section class="rkadm-sec">
+          <h4>② 打标结果回填</h4>
+          <p class="hint">
+            把打好的表格传到这里。<b>按「图片URL」精确匹配</b>榜单里的图：对不上的行不写入、单独计数；
+            枚举外的标签值也不写入。
+          </p>
+          <div class="rank-grid">
+            <label class="rank-field">
+              <span>写入模式</span>
+              <select id="ev-tag-mode">
+                <option value="fill" selected>补齐空白（已有值不动，重复导入无副作用）</option>
+                <option value="overwrite">覆盖同名列（改错用：填什么写什么）</option>
+              </select>
+            </label>
+            <label class="rank-field" data-super="1">
+              <span>覆盖模式的附加选项</span>
+              <label class="chk"><input id="ev-tag-clear-empty" type="checkbox" disabled> 空单元格也清空已有标签（删错标用）</label>
+            </label>
+          </div>
+          <div class="rank-inline">
+            <input id="ev-tag-file" type="file" accept=".xlsx,.xls,.csv">
+            <button id="ev-tag-import" class="btn-primary" type="button" disabled>写入标签</button>
+          </div>
+          <div id="ev-tag-colstatus" class="rank-file-tip"></div>
+          <div id="ev-tag-file-tip" class="rank-file-tip"></div>
+          <div id="ev-tag-plan-tip" class="rank-file-tip"></div>
+        </section>
+
+        <section class="rkadm-sec" data-super="1">
+          <h4>③ 批次与撤回 <span class="rkadm-tip">打标数据的写入批次与撤回，仅超级管理员可用</span></h4>
+          <p class="hint">
+            每次回填都会留下一条批次记录。<b>撤回会把该次改动前的标签写回去</b>（新建的图会退回空标签）；
+            如果某个字段在那之后又被人改过，撤回会跳过它、不覆盖新的改动。
+          </p>
+          <div class="rank-inline">
+            <button id="ev-tag-batch-refresh" class="btn-ghost" type="button">刷新批次</button>
+          </div>
+          <div id="ev-tag-batch-tip" class="rank-file-tip"></div>
+          <div id="ev-tag-batch-list" class="rank-batch-list"><div class="hint">正在读取…</div></div>
+        </section>
+
+        <section class="rkadm-sec">
+          <h4>已上传记录</h4>
+          <div id="ev-batch-list" class="rank-batch-list"><div class="hint">正在读取…</div></div>
+        </section>
       </div>
 
       <div class="panel-card hidden" id="rank-card">
@@ -1825,57 +2062,59 @@
     </div>
   </div>
 
-  <script src="vendor/supabase.js?v=20261129P"></script>
-  <script src="vendor/quill.js?v=20261129P"></script>
-  <script src="vendor/xlsx.full.min.js?v=20261129P"></script>
-  <script src="vendor/jszip.min.js?v=20261129P"></script>
-  <script src="vendor/qrcode.min.js?v=20261129P"></script>
-  <script src="js/site-norm.js?v=20261129P"></script>
-  <script src="js/config.js?v=20261129P"></script>
-  <script src="js/supabase.js?v=20261129P"></script>
-  <script src="js/data-sync.js?v=20261129P"></script>
-  <script src="js/print-flag.js?v=20261129P"></script>
-  <script src="js/print-past.js?v=20261129P"></script>
-  <script src="js/imgfast.js?v=20261129P"></script>
+  <script src="vendor/supabase.js?v=20261129R"></script>
+  <script src="vendor/quill.js?v=20261129R"></script>
+  <script src="vendor/xlsx.full.min.js?v=20261129R"></script>
+  <script src="vendor/jszip.min.js?v=20261129R"></script>
+  <script src="vendor/qrcode.min.js?v=20261129R"></script>
+  <script src="js/site-norm.js?v=20261129R"></script>
+  <script src="js/config.js?v=20261129R"></script>
+  <script src="js/supabase.js?v=20261129R"></script>
+  <script src="js/data-sync.js?v=20261129R"></script>
+  <script src="js/print-flag.js?v=20261129R"></script>
+  <script src="js/print-past.js?v=20261129R"></script>
+  <script src="js/imgfast.js?v=20261129R"></script>
   <!-- 后台脚本：按模块拆分（顺序不可调整，共享状态按加载顺序初始化） -->
-  <script src="js/admin-dialog.js?v=20261129P"></script>
+  <script src="js/admin-dialog.js?v=20261129R"></script>
   <!-- 图墙上「悬停一键搜同款」：后台图墙与打标大图同样可用 -->
-  <script src="js/find-similar.js?v=20261129P"></script>
-  <script src="js/admin.js?v=20261129P"></script>
-  <script src="js/admin-images.js?v=20261129P"></script>
-  <script src="js/rank-enums.js?v=20261129P"></script>
-  <script src="js/imageexport.js?v=20261129P"></script>
-  <script src="js/admin-imageimport.js?v=20261129P"></script>
-  <script src="js/admin-movement.js?v=20261129P"></script>
-  <script src="js/admin-smart.js?v=20261129P"></script>
-  <script src="js/admin-trend.js?v=20261129P"></script>
-  <script src="js/admin-notice.js?v=20261129P"></script>
-  <script src="js/marketing-data.js?v=20261129P"></script>
-  <script src="js/admin-festival.js?v=20261129P"></script>
-  <script src="js/admin-tasks.js?v=20261129P"></script>
-  <script src="js/admin-bestseller.js?v=20261129P"></script>
-  <script src="js/ipgeo.js?v=20261129P"></script>
-  <script src="js/upload-owner.js?v=20261129P"></script>
-  <script src="js/admin-perm.js?v=20261129P"></script>
-  <script src="js/admin-pool.js?v=20261129P"></script>
-  <script src="js/rankexport.js?v=20261129P"></script>
-  <script src="js/admin-rankimport.js?v=20261129P"></script>
-<script src="js/mindmap.js?v=20261129P"></script>
-  <script src="js/flowchart.js?v=20261129P"></script>
-  <script src="js/gantt.js?v=20261129P"></script>
-<script src="js/admin-tools.js?v=20261129P"></script>
-<script src="js/admin-channelzone.js?v=20261129P"></script>
-<script src="js/admin-compare.js?v=20261129P"></script>
-  <script src="js/rank-cat-norm.js?v=20261129P"></script>
-<script src="js/rank-period-norm.js?v=20261129P"></script>
-  <script src="js/rhythm-calc.js?v=20261129P"></script>
+  <script src="js/find-similar.js?v=20261129R"></script>
+  <script src="js/admin.js?v=20261129R"></script>
+  <script src="js/admin-images.js?v=20261129R"></script>
+  <script src="js/rank-enums.js?v=20261129R"></script>
+  <script src="js/imageexport.js?v=20261129R"></script>
+  <script src="js/admin-imageimport.js?v=20261129R"></script>
+  <script src="js/admin-movement.js?v=20261129R"></script>
+  <script src="js/admin-smart.js?v=20261129R"></script>
+  <script src="js/admin-trend.js?v=20261129R"></script>
+  <script src="js/admin-notice.js?v=20261129R"></script>
+  <script src="js/marketing-data.js?v=20261129R"></script>
+  <script src="js/admin-festival.js?v=20261129R"></script>
+  <script src="js/admin-tasks.js?v=20261129R"></script>
+  <script src="js/admin-bestseller.js?v=20261129R"></script>
+  <script src="js/ipgeo.js?v=20261129R"></script>
+  <script src="js/upload-owner.js?v=20261129R"></script>
+  <script src="js/admin-perm.js?v=20261129R"></script>
+  <script src="js/admin-pool.js?v=20261129R"></script>
+  <script src="js/rankexport.js?v=20261129R"></script>
+  <script src="js/admin-rankimport.js?v=20261129R"></script>
+<script src="js/mindmap.js?v=20261129R"></script>
+  <script src="js/flowchart.js?v=20261129R"></script>
+  <script src="js/gantt.js?v=20261129R"></script>
+<script src="js/admin-tools.js?v=20261129R"></script>
+<script src="js/admin-channelzone.js?v=20261129R"></script>
+<script src="js/admin-compare.js?v=20261129R"></script>
+  <script src="js/rank-cat-norm.js?v=20261129R"></script>
+<script src="js/rank-period-norm.js?v=20261129R"></script>
+  <script src="js/rhythm-calc.js?v=20261129R"></script>
   <!-- 长列表分页（20261115B）：已上传记录 / 期次清单按页画，页面不再被撑得很长 -->
-  <script src="js/pager.js?v=20261129P"></script>
-  <script src="js/admin-rank.js?v=20261129P"></script>
-  <script src="js/admin-rhythm.js?v=20261129P"></script>
-  <script src="js/admin-printflag.js?v=20261129P"></script>
-  <script src="js/admin-backup.js?v=20261129P"></script>
-  <script src="js/upload-dash.js?v=20261129P"></script>
+  <script src="js/pager.js?v=20261129R"></script>
+  <script src="js/event-data.js?v=20261129R"></script>
+  <script src="js/admin-rank.js?v=20261129R"></script>
+  <script src="js/admin-event.js?v=20261129R"></script>
+  <script src="js/admin-rhythm.js?v=20261129R"></script>
+  <script src="js/admin-printflag.js?v=20261129R"></script>
+  <script src="js/admin-backup.js?v=20261129R"></script>
+  <script src="js/upload-dash.js?v=20261129R"></script>
 
   <!-- 营销日历 · 微信分享二维码弹窗 -->
   <div class="mk-share-mask hidden" id="mk-share-mask">
@@ -1937,6 +2176,6 @@
       </div>
     </div>
   </div>
-  <script src="js/ui-dialog.js?v=20261129P"></script>
+  <script src="js/ui-dialog.js?v=20261129R"></script>
 </body>
 </html>

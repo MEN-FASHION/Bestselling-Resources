@@ -22,6 +22,7 @@ function mkEl(tag) {
   const e = {
     tagName: (tag || "div").toUpperCase(),
     _html: "", textContent: "", value: "", disabled: false, className: "", id: "",
+    style: {},   /* 20261129R：屏幕中央大提示要设置 style.display，假 DOM 需要这一层 */
     __attrs: {}, __ev: {}, __q: {},
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     get innerHTML() { return this._html; },
@@ -67,7 +68,11 @@ const SBXFake = {
 
 const sandbox = {
   console, setTimeout, clearTimeout, Promise, Object, Array, String, JSON, Date, RegExp, Math,
-  document: { readyState: "complete", querySelector: () => null, addEventListener() {}, head: null, createElement: () => mkEl("div") },
+  document: {
+    readyState: "complete", querySelector: () => null, addEventListener() {}, head: null,
+    body: mkEl("div"),
+    createElement: () => { const e = mkEl("div"); (sandbox.__created = sandbox.__created || []).push(e); return e; }
+  },
   localStorage: { length: 0, key: () => null, getItem: () => null }
 };
 sandbox.window = sandbox;
@@ -78,6 +83,21 @@ vm.runInContext(read("js/print-flag.js"), sandbox, { filename: "print-flag.js" }
 
 const PF = sandbox.window.PrintFlag;
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/* 20261129E 起「已保存 / 没有要改的」走屏幕中央卡片，这里读卡片的文字 */
+function toastText() {
+  const list = sandbox.__created || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const el = list[i];
+    if (String(el.className || "").indexOf("pf-done-mask") < 0) continue;
+    /* 标题 / 副标题是分别写到 <b> <i> 上的，假 DOM 里拿不到渲染结果，
+       所以把卡片本身和它缓存过的子节点文字一起拼起来比对。 */
+    let txt = String(el.innerHTML || "");
+    const q = el.__q || {};
+    Object.keys(q).forEach((k) => { const t = q[k] && q[k].textContent; if (t) txt += " " + t; });
+    return txt;
+  }
+  return "";
+}
 
 (async () => {
   /* ================= 一、挂载与渲染 ================= */
@@ -103,7 +123,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   ok(pool.getImages().length === 3, "三张图都进池（地址归一后不重复）");
   const html = el(".pf-groups").innerHTML;
   ok(/印花卫衣/.test(html) && /纯色长裤/.test(html), "卡片按组渲染出来（标题带进 caption）");
-  ok(/自动 · 印花/.test(html), "自动判为印花的图打「自动 · 印花」角标");
+  ok(/class="pf-chip is-p">印花</.test(html), "自动判为印花的图打「印花」角标");
   ok(/第45周 · 卫衣/.test(html) && /第46周 · 长裤/.test(html), "分组行按「期次 · 类目」分开");
   ok(/全选本组/.test(html), "每个分组行都有「全选本组」");
   ok(/img\/a\.jpg/.test(html), "缩略图地址已写进 img src");
@@ -159,12 +179,12 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
   /* ================= 四、筛选不串组 ================= */
   console.log("四、筛选");
-  el(".pf-filter").value = "auto-p";
+  el(".pf-filter").value = "p";
   el(".pf-filter").fire("change", {});
   el(".pf-all").fire("click", {});
   const autoSel = pool.getSelection();
   ok(autoSel.length === 1 && autoSel[0] === "https://img/a.jpg",
-    "按「自动·印花」筛选后全选，只选中判为印花的那张", JSON.stringify(autoSel));
+    "按「只看印花」筛选后全选，只选中判为印花的那张", JSON.stringify(autoSel));
 
   el(".pf-filter").value = "all";
   el(".pf-filter").fire("change", {});
@@ -183,9 +203,10 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     "原本自动判纯色的图，人工标成印花后判定为印花");
   ok(PF.judge("https://img/a.jpg", { pattern_tags: ["满印"] }).source === "manual",
     "原本自动判印花的图，标记后来源变为「人工」");
-  ok(/已保存/.test(String(sandbox.__toast || "")), "保存后有明确提示（不静默）", String(sandbox.__toast));
+  ok(/已保存|人工标记/.test(toastText()), "保存后有明确提示（不静默）", toastText().slice(0, 90));
 
-  /* 标为纯色：把刚才那批改回来 */
+  /* 标为纯色：把刚才那批改回来（标记成功会清空选择，先重新全选） */
+  el(".pf-all").fire("click", {});
   el(".pf-mark-s").fire("click", {});
   await tick(); await tick();
   ok(Object.keys(STORE.flags).every((k) => STORE.flags[k] === 0), "「标记为纯色」把同一批改成 0", JSON.stringify(STORE.flags));
@@ -193,6 +214,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
     "人工纯色优先于「满印」的自动判定");
 
   /* 清除人工标记 → 回到自动 */
+  el(".pf-all").fire("click", {});
   el(".pf-mark-c").fire("click", {});
   await tick(); await tick();
   ok(Object.keys(STORE.flags).length === 0, "「清除人工标记」把记录删掉", JSON.stringify(STORE.flags));
@@ -204,10 +226,10 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   el(".pf-all").fire("click", {});
   el(".pf-mark-p").fire("click", {});
   await tick(); await tick();
-  sandbox.__toast = "";
+  el(".pf-all").fire("click", {});
   el(".pf-mark-p").fire("click", {});
   await tick(); await tick();
-  ok(/没有要改/.test(String(sandbox.__toast || "")), "重复标记同状态时提示「没有要改的」，不产生无意义写入", String(sandbox.__toast));
+  ok(/不用改|没有要改/.test(toastText()), "重复标记同状态时提示「没有要改的」，不产生无意义写入", toastText().slice(0, 90));
 
   /* ================= 六、分页 ================= */
   console.log("六、分页");

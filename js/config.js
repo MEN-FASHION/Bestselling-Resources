@@ -128,6 +128,9 @@ window.CONFIG = {
  * ============================================================ */
 window.ZONE_DEFS_DEFAULT = [
   { key: "rank",          label: "趋势上升榜",     href: "rank.html" },
+  /* 20261129R：营销节点榜 —— 与趋势上升榜同构，期次换成营销节点（黑五 / 双11 / 圣诞…），
+     数据在独立的 event_items / event_batches，不共用榜单表。 */
+  { key: "event",         label: "营销节点榜",     href: "event.html" },
   { key: "rhythm",        label: "上新节奏",       href: "rhythm.html" },
   { key: "pinterest",     label: "P 专区", href: "pinterest.html" },
   { key: "shein",         label: "S 专区",    href: "shein.html" },

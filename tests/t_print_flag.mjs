@@ -212,8 +212,8 @@ console.log("二、人工标记优先");
   ok(/data-target="printflag-card"/.test(ADMINHTML), "侧栏有「印花补标」入口");
   ok(/"printflag-card": ""/.test(ADMINJS), "任一管理员都能进（不绑专区，只有图上圈选、不改他人数据）");
   ok(/PrintFlagAdmin\.init/.test(ADMINJS), "首次进面板才挂载（不会一进后台就多一次请求）");
-  ok(/admin-printflag\.js\?v=20261129B/.test(ADMINHTML), "补标面板脚本已引入后台");
-  ok(/print-flag\.js\?v=20261129B/.test(ADMINHTML), "核对池脚本已引入后台（且在 admin 系列之前）");
+  ok(/admin-printflag\.js\?v=20261129R/.test(ADMINHTML), "补标面板脚本已引入后台");
+  ok(/print-flag\.js\?v=20261129R/.test(ADMINHTML), "核对池脚本已引入后台（且在 admin 系列之前）");
   ok(ADMINHTML.indexOf("print-flag.js") < ADMINHTML.indexOf("admin-rank.js"),
     "脚本顺序：核对池先于榜单面板（否则解析完挂不上池子）");
 
@@ -224,8 +224,8 @@ console.log("二、人工标记优先");
   ok(/pf-mark-p/.test(PF) && /pf-mark-s/.test(PF) && /pf-mark-c/.test(PF),
     "三种操作：标记为印花 / 标记为纯色 / 清除人工标记");
   ok(/per: Math\.max\(24, o\.per \|\| 120\)/.test(PF), "有分页（几百上千张也不会一次写满 DOM）");
-  ok(/function labelOf\(r\)/.test(PF) && /人工 · 印花/.test(PF) && /自动 · 印花/.test(PF),
-    "每张图标明来源：人工 / 自动 / 未打标");
+  ok(/function labelOf\(r\)/.test(PF) && /"印花"/.test(PF) && /"纯色"/.test(PF),
+    "每张图带「印花 / 纯色」角标（20261129I 起人工与自动合并成两档）");
   ok(/imgThumb\(r\.url, 240\)/.test(PF), "缩略图走 imgThumb（约 25KB，不是 200KB 原图）");
   ok(/alive\[r\.url\] = 1/.test(PF) && /if \(!alive\[u\]\) delete st\.sel\[u\]/.test(PF),
     "换一批图时清掉不在新清单里的选择（防止把 A 批的选择标到 B 批图上）");
@@ -239,8 +239,8 @@ console.log("二、人工标记优先");
   let stale = [];
   pages.forEach((f) => {
     const h = fs.readFileSync(f, "utf8");
-    if (!/20261129B/.test(h)) stale.push(f);
-    if (/\?v=20261129A/.test(h)) stale.push(f + "(旧戳)");
+    if (!/20261129R/.test(h)) stale.push(f);
+    if (/\?v=20261129[A-Q]/.test(h)) stale.push(f + "(旧戳)");
   });
   ok(stale.length === 0, "六个前台页面版本戳都已升级（不会读到旧脚本）", stale.join(","));
 

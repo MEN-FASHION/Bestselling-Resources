@@ -118,6 +118,7 @@ const CAT_VIS_ZONES = [
   { key: "fav", label: "我的收藏" },
   { key: "notice", label: "公告" },
   { key: "rank", label: "趋势上升榜" },
+  { key: "event", label: "营销节点榜", href: "event.html" },
   { key: "pinterest", label: "P 专区", href: "pinterest.html" },
   { key: "shein", label: "S 专区", href: "shein.html" },
   { key: "tiktok", label: "T 专区", href: "tiktok.html" },
@@ -152,7 +153,7 @@ let zoneVisCfg = {};
     if (currentRole !== "admin") return false;
     const zone = PANEL_ZONE[target];
     // 数据看板 / 趋势上升榜：任一已授权专区即可访问（不限专区）
-    if (target === "rank-card" || target === "rhythm-card" || target === "uploaddash-card" || target === "tools-card") return true;
+    if (target === "rank-card" || target === "event-card" || target === "rhythm-card" || target === "uploaddash-card" || target === "tools-card") return true;
     if (!zone) return false;
     // 超级专区（超管专属）
     if (zone === "super") return false;
@@ -270,7 +271,7 @@ function switchPanel(target) {
     if (target === "manage-card") { setVisualTab(visualTab); }
     if (target === "tag-card") { loadTagDefs(); loadFavCats(); loadCatMgmt(); }
     /* 20261114Y：进榜单 / 上新节奏面板时刷新一次打标数据权限的界面表现（回填下拉与说明条） */
-    if (target === "rank-card" || target === "rhythm-card") { applyTagPermUI(); }
+    if (target === "rank-card" || target === "event-card" || target === "rhythm-card") { applyTagPermUI(); }
     /* 渠道图片专区（Pinterest / SHEIN / TikTok）：首次进入才拉数据 */
     var czKey = { "pinterest-card": "pinterest", "shein-card": "shein", "tiktok-card": "tiktok" }[target];
     if (czKey && window.ChannelZoneAdmin && typeof window.ChannelZoneAdmin.reload === "function") {
@@ -304,6 +305,10 @@ function switchPanel(target) {
       if (window.FEST && typeof FEST.mount === "function") FEST.mount();
     }
     if (target === "rank-card" && typeof enterRankPanel === "function") { enterRankPanel(); }
+    /* 营销节点榜（20261129R）：独立面板、独立脚本与独立数据表，进入时才拉数据 */
+    if (target === "event-card" && window.EventAdmin && typeof window.EventAdmin.enter === "function") {
+      window.EventAdmin.enter();
+    }
     /* 上新节奏（月度）：独立面板、独立脚本；进入时才拉数据 */
     if (target === "rhythm-card" && window.RhythmAdmin && typeof window.RhythmAdmin.enter === "function") {
       window.RhythmAdmin.enter();
@@ -987,6 +992,7 @@ document.addEventListener("DOMContentLoaded", () => {
       typeof bindImagePool === "function" && bindImagePool,
       // 已下线模块：bindMarketing 随旧营销脚本一并移除（超管子页签改由本文件 bindSuperTabs 实现）
       typeof bindRankPanel === "function" && bindRankPanel,
+      window.EventAdmin && typeof window.EventAdmin.bind === "function" && window.EventAdmin.bind,
     ].filter(fn => typeof fn === "function");
     INITERS.forEach(fn => { try { fn(); } catch (e) { console.warn("init 跳过:", fn.name, e); } });
   });

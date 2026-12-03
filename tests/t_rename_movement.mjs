@@ -56,7 +56,7 @@ console.log("六、榜单报告里的同名小节不得被误改");
 });
 
 console.log("七、全站面向用户的文字不得残留旧名");
-const SKIP = new Set(["js/rank.js", "js/rhythm.js", "js/rank-enums.js", "js/supabase.js"]);
+const SKIP = new Set(["js/rank.js", "js/event.js", "js/rhythm.js", "js/rank-enums.js", "js/supabase.js"]);
 let left = [];
 fs.readdirSync(".").filter((f) => f.endsWith(".html")).forEach((f) => {
   if (SKIP.has(f)) return;

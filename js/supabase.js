@@ -3792,6 +3792,65 @@ async removeTrendRecord(id) {
       } catch (e) { /* 读不到就当没有：调用方会退回普通空态 */ }
       return Array.from(map.keys());
     },
+    /* 20261129Q：某个类目「前台查不到」时，把库里真实情况摊开。
+       常见三种：
+         ① 类目名不完全一致（库里有尾随空格 / 后缀 / 全角差异，等值查询一条也匹配不上）；
+         ② 期次不在当前选择里（最新两周只传了别的类目）；
+         ③ 数据在别的专区（趋势上升榜 / 上新节奏 / 标题组词台 各自独立）。
+       以前这三种在页面上长得一模一样，只能靠猜。这里按维度统计条数，
+       并支持「类目名模糊命中」—— 命中就把真实类目名交给调用方改写查询。
+       只取 4 个轻列，且只在空态时调用，不影响正常出图速度。 */
+    async rankCategoryAudit(category, periodType) {
+      const cat = String(category || "").trim();
+      const out = {
+        total: 0, like: false, bySource: {}, byType: {}, byPeriod: {},
+        byCategory: {}, reals: [], error: "",
+      };
+      if (!cat) return out;
+      const add = (m, k) => { m[k] = (m[k] || 0) + 1; };
+      const run = async (useLike) => {
+        const map = { total: 0, bySource: {}, byType: {}, byPeriod: {}, byCategory: {}, err: "" };
+        for (let page = 0; page < 20; page++) {
+          let q = client.from("rank_items").select("source,period_type,period_label,category");
+          if (useLike) q = q.ilike("category", "%" + cat + "%");
+          else q = q.eq("category", cat);
+          if (periodType) q = q.eq("period_type", periodType);
+          const { data, error } = await q.order("id", { ascending: true })
+            .range(page * 1000, page * 1000 + 999);
+          if (error) { map.err = String((error && error.message) || "读取失败"); break; }
+          const rows = data || [];
+          rows.forEach((r) => {
+            map.total += 1;
+            const s = String((r && r.source) || "").trim();
+            add(map.bySource, s || "（未标专区）");
+            add(map.byType, String((r && r.period_type) || "week"));
+            add(map.byPeriod, String((r && r.period_label) || "（期次为空）"));
+            add(map.byCategory, String((r && r.category) || "（类目为空）"));
+          });
+          if (rows.length < 1000) break;
+        }
+        return map;
+      };
+      let m = await run(false);
+      let usedLike = false;
+      if (!m.total) {
+        const m2 = await run(true);
+        if (m2.total) { m = m2; usedLike = true; }
+        else if (!m.err && m2.err) m = m2;
+      }
+      out.total = m.total;
+      out.like = usedLike;
+      out.bySource = m.bySource;
+      out.byType = m.byType;
+      out.byPeriod = m.byPeriod;
+      out.byCategory = m.byCategory;
+      out.error = m.err || "";
+      /* 模糊命中时，把「真实类目名」按条数排序交给调用方（用来改写查询） */
+      out.reals = Object.keys(out.byCategory)
+        .filter((c) => c && c !== "（类目为空）")
+        .sort((a, b) => out.byCategory[b] - out.byCategory[a]);
+      return out;
+    },
     async listRankCategories(source) {
       /* 20261113C：按域列类目。后台上传分开后，趋势上升榜的类目清理不该看到、
          更不该改到上新节奏 / 标题组词台里的同名类目。 */
@@ -6386,6 +6445,7 @@ async removeTrendRecord(id) {
      避免各页面各写一套名字。渠道专区按用户要求用首字母（S / P / T），不写全称。 */
   API.FAV_SOURCE_LABELS = {
     rank: "趋势上升榜",
+    event: "营销节点榜",
     rhythm: "上新节奏",
     vision: "视觉专区",
     trends: "趋势专区",
@@ -6677,3 +6737,6 @@ async removeTrendRecord(id) {
 
 // 经典脚本里的 const 不会自动挂到 window 上；显式暴露，供其它模块的 `window.SB` 守卫使用。
 try { window.SB = SB; } catch (e) {}
+/* 20261129R：把底层客户端暴露一份，供「营销节点榜」独立数据层（event-data.js）复用。
+   只给本仓库自己的脚本用，不写进任何配置、不落盘。 */
+try { window.__tbClient = client; } catch (e) {}

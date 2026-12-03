@@ -69,8 +69,10 @@
   var RAW_PERIODS = [];
   /* 20261129P：某个类目在库里实际有哪些期次（空态提示与自动兜底都用它） */
   var CAT_PERIOD_HINT = "";
+  /* 20261129R：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些期次 / 类目名叫什么） */
+  var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过期次时记下来，工具条上说明
-  var BUILD = "20261129P";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261129R";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -3898,8 +3900,11 @@
       return;
     }
     if (!CACHE || !CACHE.items.length) {
+      /* 20261129R：有体检结论就先摆结论（已经是针对这个类目的确切原因），
+         再把三条常见可能留在下面兜底 —— 既能对上号，也不至于万一没查出原因就啥也没说。 */
       box.innerHTML = '<div class="rk-empty">该组合下暂无榜单数据。'
-        + '<br>多半是这三件事之一：①这批数据传到别的专区了（趋势上升榜 / 上新节奏 / 标题组词台 各自独立）；'
+        + (AUDIT_HINT ? '<br><b>' + esc(AUDIT_HINT) + '</b>' : '')
+        + '<br>其它可能：①这批数据传到别的专区了（趋势上升榜 / 上新节奏 / 标题组词台 各自独立）；'
         + '②期次写法不同（第45周 / W45 / 45周）；③站点名对不上。'
         + fetchedDiag() + '</div>';
       return;
@@ -4950,7 +4955,103 @@
     document.removeEventListener("keydown", lbEsc);
   }
 
-  /* ---------------- 加载 ---------------- */
+  /* 20261129R：类目「查不到图」时先做一次体检，能自愈的自己修，修不了的说清楚为什么。
+     三种情况分别处理（用户的感受都是「后台明明传了，前台却没图」）：
+       ① 类目名和库里不完全一致 → 把库里的真实类目名并进映射，再查一次；
+       ② 期次不在当前选择里     → 用库里真实期次替换（仍只在「系统默认带入」时动）；
+       ③ 数据在别的专区         → 说明它传到了哪个专区，趋势上升榜里本来就没有。
+     返回 "" = 数据已取到（不用再提示空态）。 */
+  function srcZoneName(s) {
+    if (s === "rhythm") return "上新节奏";
+    if (s === "title") return "标题组词台";
+    if (s === "rank" || s === "（未标专区）") return "趋势上升榜";
+    return s || "（未标专区）";
+  }
+  async function diagnoseCat() {
+    if (!SBX || typeof SBX.rankCategoryAudit !== "function") return "";
+    var cat = String(CAT || "").trim();
+    if (!cat || cat === ALL) return "";
+    var aud = null;
+    /* 不按周度过滤：月度口径（上新节奏）的数据也要能看到，否则会误报「库里没有」 */
+    try { aud = await SBX.rankCategoryAudit(cat, ""); } catch (e) { return ""; }
+    if (!aud) return "";
+    if (!aud.total) {
+      return '库里没有任何「' + cat + '」的条目：可能这个类目名和后台建的不一样、这批数据传到了别的专区，或已被删除。'
+        + (aud.error ? ('（读取：' + aud.error + '）') : '');
+    }
+    var byTp = aud.byType || {};
+    var tpKeys = Object.keys(byTp);
+    /* 库里的期次原文（可能带「（11.24-11.30）」这种尾巴）登记进已知写法，
+       查询时一起匹配；菜单里没有的周次也补进去，避免选不到。 */
+    try {
+      var rawKeys = Object.keys(aud.byPeriod || {}).filter(function (k) { return k && k !== "（期次为空）"; });
+      var added = false;
+      rawKeys.forEach(function (k) {
+        if (RAW_PERIODS.indexOf(k) < 0) RAW_PERIODS.push(k);
+        var np = pLabel(k);
+        if (np && FACETS.periods.indexOf(np) < 0) { FACETS.periods.push(np); added = true; }
+      });
+      if (added) { FACETS.periods = sortPeriods(FACETS.periods); renderPanel(); }
+    } catch (e) { /* 忽略：补不上就按原有期次走 */ }
+
+    /* ① 类目名不完全一致：例如库里是「长裤 」「男士长裤」「棉服羽绒」，菜单上是「长裤」「棉羽」 */
+    if (aud.like && (aud.reals || []).length) {
+      var reals = aud.reals.slice(0, 8);
+      var before = (CAT_MAP[cat] || []).slice();
+      var merged = before.slice();
+      reals.forEach(function (r) { if (merged.indexOf(r) < 0) merged.push(r); });
+      CAT_MAP[cat] = merged;
+      CACHE = null;
+      await fetchItems();
+      if (CACHE && CACHE.items.length) {
+        return '这个类目在库里的写法是「' + reals.slice(0, 4).join("」「") + '」，和菜单上的「' + cat
+          + '」不完全一致 —— 已按库里的写法取到图（' + CACHE.items.length + ' 条）。';
+      }
+      CAT_MAP[cat] = before;              /* 没救回来就还原，别把映射改脏 */
+    }
+
+    /* ③ 专区：数据不在趋势上升榜 */
+    var bySrc = aud.bySource || {};
+    var srcKeys = Object.keys(bySrc);
+    var inRank = srcKeys.some(function (k) { return k === "rank" || k === "（未标专区）"; });
+    if (!inRank && srcKeys.length) {
+      return '「' + cat + '」在库里共 ' + aud.total + ' 条，但都在别的专区：'
+        + srcKeys.map(function (k) { return srcZoneName(k) + " " + bySrc[k] + " 条"; }).join("、")
+        + '。趋势上升榜只显示本专区数据 —— 请到对应专区查看；要放进榜单，后台「导入榜单」时把专区选成趋势上升榜再导一次。';
+    }
+    /* ②-b 口径：全是月度数据（上新节奏的月度榜），周度页按周取数自然一条也取不到 */
+    if (tpKeys.length && tpKeys.indexOf("week") < 0) {
+      return '「' + cat + '」在库里的 ' + aud.total + ' 条全是'
+        + tpKeys.map(function (k) { return (k === "month" ? "月度" : k) + " " + byTp[k] + " 条"; }).join("、")
+        + '口径数据，而这里按周度取数，所以查不到。请到「上新节奏」看月度榜；要放进周度榜单，导入时把期次填成周次（如 W48）。';
+    }
+
+    /* ② 期次：库里真实有的期次，和当前选择对不上 */
+    var periods = sortPeriods((typeof normPeriodList === "function")
+      ? normPeriodList(Object.keys(aud.byPeriod || {}))
+      : Object.keys(aud.byPeriod || {}));
+    if (periods.length) {
+      var cur = activePeriods().slice();
+      var want = (MODE === "h" || MODE === "c") ? 1 : Math.max(1, Math.min(COLS || 2, periods.length));
+      var pick = periods.slice(-want);
+      var txt = '库里「' + cat + '」实际有 ' + aud.total + ' 条，期次是：' + periods.join("、")
+        + '；当前选的是 ' + (cur.join(" / ") || "未选") + '。';
+      if (PERIODS_AUTO && pick.join("|") !== cur.join("|")) {
+        SEL_PERIODS = pick;
+        CACHE = null;
+        await fetchItems();
+        if (CACHE && CACHE.items.length) {
+          PERIOD_FALLBACK = { asked: cur, used: pick.slice() };
+          renderPanel(); renderSummary();
+          return "";
+        }
+        SEL_PERIODS = cur; CACHE = null; await fetchItems();
+      }
+      return txt + '点上面期次里这些周次即可看到图。';
+    }
+    return '库里「' + cat + '」共 ' + aud.total + ' 条，但没有可用的期次（期次为空）。请后台检查这批数据的期次。';
+  }
+
   /* 20261129P：某个类目在库里「实际有数据」的期次。
      默认选中的周次是「全站最新的两周」，某个类目最新只传到 W46 时，
      页面就停在一个空组合上，看起来像「这个类目下面没图了」。
@@ -4982,6 +5083,7 @@
     /* 20261129P：空组合时按类目自己的期次兜底 —— 只在「期次是自动带入的」时动，
        用户手动点选的周次一律尊重，不悄悄改。 */
     CAT_PERIOD_HINT = "";
+    AUDIT_HINT = "";
     if (!(CACHE && CACHE.items.length) && !LOAD_ERR) {
       var _own = await catOwnPeriods(CAT);
       if (!_own.length) {
@@ -5006,6 +5108,12 @@
             await fetchItems();
           }
         }
+      }
+      /* 20261129R：还是没图 → 体检（类目名写法 / 期次 / 专区），能自愈的自己修 */
+      if (!(CACHE && CACHE.items.length)) {
+        var _d = await diagnoseCat();
+        AUDIT_HINT = _d || "";
+        if (_d === "") { CAT_PERIOD_HINT = ""; renderPanel(); renderSummary(); }
       }
     }
     renderBody();

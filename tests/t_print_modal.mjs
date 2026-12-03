@@ -202,7 +202,7 @@ const PF = sandbox.window.PrintFlag;
     "两个宿主容器默认隐藏（不再在表单下方铺开）");
   ok(/\.pf-mask \{[^}]*position: fixed/.test(CSS), "遮罩是 fixed 全屏（浮在页面上方）");
   ok(/\.pf-modal-body \{[^}]*overflow: auto/.test(CSS), "弹窗内容区自己滚动（长池子不会把窗口撑破）");
-  ok(/\.pf-modal-body \.pf-pager \{[^}]*position: sticky/.test(CSS), "分页条吸底（翻页不用滚到底）");
+  ok(/\.pf-modal-body \.pf-pager \{[^}]*position: static/.test(CSS), "分页条固定在滚动区外（翻页不用滚到底）");
   ok(/\.pf-grip \{[^}]*cursor: nwse-resize/.test(CSS), "右下角有拖拽把手");
   ok(!/\.pf-host \{[^}]*display: block/.test(CSS), "没有把宿主强行显示回内联的样式");
 

@@ -16,7 +16,12 @@
  *   5) 本批写入带 batch_id，事后可按批次撤回，不会误伤别的批次与人工单改的行。
  * ==========================================================================*/
 (function () {
-  var $ = function (s) { return document.querySelector(s); };
+  /* 20261129R：本模块同时服务「趋势上升榜」与「营销节点榜」两个面板。
+    两个面板的元素 id 前缀不同（rank-tag- / ev-tag-），标签表本身是全局的（按图片URL），
+     所以只切前缀：点哪个面板的按钮，就把前缀切到那个专区。 */
+  var TP = "rank-";
+  function $(s) { return document.querySelector(s); }
+  function el(name) { return $("#" + TP + "tag-" + name); }
 
   /* 表头列 → [存储字段, 枚举键] */
   var MAP = [
@@ -253,10 +258,10 @@
   }
 
   function setTip(sel, msg, ok) {
-    var el = $(sel || "#rank-tag-file-tip");
-    if (!el) return;
-    el.textContent = msg || "";
-    el.className = "rank-file-tip" + (ok === false ? " bad" : ok === true ? " good" : "");
+    var node = $(sel || ("#" + TP + "tag-file-tip"));
+    if (!node) return;
+    node.textContent = msg || "";
+    node.className = "rank-file-tip" + (ok === false ? " bad" : ok === true ? " good" : "");
   }
 
   /* 解析工作簿：优先取「打标表」工作表，否则取第一个
@@ -400,7 +405,7 @@
 
   async function onFile(file) {
     parsed = null;
-    $("#rank-tag-import").disabled = true;
+    el("import").disabled = true;
     setTip(null, "正在解析…");
     try {
       var buf = await file.arrayBuffer();
@@ -453,7 +458,7 @@
             + "「打标结果回填」只认两类列：「图片URL」+ 打标维度列（风格 / 图案 / 工艺 / 版型 / 面料 …）。";
         setTip(null, msg, false);
         refreshPlan();
-        $("#rank-tag-import").disabled = true;
+        el("import").disabled = true;
         return;
       }
 
@@ -481,15 +486,15 @@
       }
       setTip(null, msg, hit.length > 0);
       refreshPlan();
-      $("#rank-tag-import").disabled = hit.length === 0;
+      el("import").disabled = hit.length === 0;
     } catch (e) {
       setTip(null, "解析失败：" + (e && e.message ? e.message : "表格格式不对"), false);
     }
   }
 
   function modeOpts() {
-    var m = $("#rank-tag-mode");
-    var ce = $("#rank-tag-clear-empty");
+    var m = el("mode");
+    var ce = el("clear-empty");
     return { mode: m ? m.value : "fill", clearEmpty: !!(ce && ce.checked) };
   }
 
@@ -497,7 +502,7 @@
   function refreshPlan() {
     if (!parsed) return null;
     var plan = applyPlan(parsed.rows, parsed.exist, parsed.fields, modeOpts());
-    var tip = $("#rank-tag-plan-tip");
+    var tip = el("plan-tip");
     if (tip) {
       tip.textContent = "按当前模式：将改动 " + plan.stats.changed + " 张图（" + plan.stats.fields + " 个字段）"
         + (plan.stats.skipped ? "；因已有标签跳过 " + plan.stats.skipped + " 处" : "")
@@ -555,7 +560,7 @@
       denyTagData("无权限：「覆盖同名列 / 空单元格清空」会改写既有打标数据，只有超级管理员可操作；管理员可用「补齐空白」");
       return;
     }
-    var btn = $("#rank-tag-import");
+    var btn = el("import");
     var opts = modeOpts();
     var plan = applyPlan(parsed.rows, parsed.exist, parsed.fields, opts);
     if (!plan.payload.length) {
@@ -709,7 +714,7 @@
 
   /* ---------------- 批次列表 + 撤回 ---------------- */
   async function loadTagBatches() {
-    var box = $("#rank-tag-batch-list");
+    var box = el("batch-list");
     if (!box) return;
     box.innerHTML = '<div class="hint">正在读取…</div>';
     var list = [];
@@ -762,11 +767,11 @@
           await SB.updateRankTagBatch(b.batch_id, { status: "reverted", reverted_at: new Date().toISOString() });
           var m = "已撤回：恢复 " + plan.restored + " 个字段（" + plan.payload.length + " 张图）"
             + (plan.conflict ? "；跳过 " + plan.conflict + " 个已被后续修改的字段" : "");
-          setTip("#rank-tag-batch-tip", m, true);
+          setTip("#" + TP + "tag-batch-tip", m, true);
           if (window.sbToast) sbToast(m, true);
         } catch (e) {
           var why = (e && e.message) || "撤回失败";
-          setTip("#rank-tag-batch-tip", why, false);
+          setTip("#" + TP + "tag-batch-tip", why, false);
           if (window.sbToast) sbToast(why, false);
         }
         loadTagBatches();
@@ -780,7 +785,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    var f = $("#rank-tag-file"), b = $("#rank-tag-import");
+    var f = el("file"), b = el("import");
     if (f && b) {
       f.addEventListener("change", function () {
         var file = f.files && f.files[0];
@@ -788,14 +793,14 @@
       });
       b.addEventListener("click", doImport);
     }
-    var m = $("#rank-tag-mode"), ce = $("#rank-tag-clear-empty");
+    var m = el("mode"), ce = el("clear-empty");
     if (m) m.addEventListener("change", function () {
       if (ce) ce.disabled = m.value !== "overwrite";
       if (ce && m.value !== "overwrite") ce.checked = false;
       refreshPlan();
     });
     if (ce) ce.addEventListener("change", refreshPlan);
-    var rf = $("#rank-tag-batch-refresh");
+    var rf = el("batch-refresh");
     if (rf) rf.addEventListener("click", loadTagBatches);
     probeCols();
   });
@@ -933,7 +938,7 @@
      ③ 哪一维是 0（通常是漏了这一步）
      "打了标却看不到"这个问题，90% 是①②之一，不用再靠猜。 */
   function probeCols() {
-    var box = $("#rank-tag-colstatus");
+    var box = el("colstatus");
     if (!box || !window.SB || !SB.statRankTagDims) return;
     box.textContent = "正在体检打标数据…";
     box.style.color = "";
@@ -970,5 +975,9 @@
   }
 
   /* 后台榜单面板打开时才读批次，避免进后台就发请求 */
-  window.RankTagBatches = { load: loadTagBatches };
+  window.RankTagBatches = {
+    load: loadTagBatches,
+    /* 20261129R：切到某个专区（"rank-" / "ev-"）后再 load */
+    useDomain: function (prefix) { TP = prefix || "rank-"; return TP; }
+  };
 })();

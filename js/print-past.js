@@ -14,8 +14,17 @@
 
   var ZONES = {
     rank:   { key: "rank",   ptype: "week",  label: "趋势上升榜（周次）" },
-    rhythm: { key: "rhythm", ptype: "month", label: "上新节奏（月份）" }
+    rhythm: { key: "rhythm", ptype: "month", label: "上新节奏（月份）" },
+    /* 20261129R：营销节点榜用的是独立表（event_items / event_batches），
+       所以取数不走 SBX 的榜单方法，而是走 window.SBX_EV，期次是「营销节点」。 */
+    event:  { key: "event",  ptype: "event", label: "营销节点榜（营销节点）", api: "SBX_EV" }
   };
+
+  /* 本专区该用哪个数据层 */
+  function apiOf(z) {
+    if (z && z.api === "SBX_EV" && window.SBX_EV) return window.SBX_EV;
+    return sb();
+  }
 
   var ST = {};   /* 每个专区一份：{ cat, period, site, busy } */
 
@@ -115,27 +124,32 @@
   }
 
   async function loadFacets(key, el) {
-    var S = sb(), z = ZONES[key], st = ST[key];
-    if (!S || typeof S.rankFacetsBySource !== "function") { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
+    var z = ZONES[key], st = ST[key], S = apiOf(z);
+    var _fac = (z.api === "SBX_EV") ? (S && typeof S.eventFacets === "function") : (S && typeof S.rankFacetsBySource === "function");
+    if (!_fac) { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
     msg(el, "正在读取类目 / 期次…");
     try {
-      var f = await S.rankFacetsBySource(z.key, z.ptype) || {};
+      var f = (z.api === "SBX_EV") ? (await S.eventFacets(z.ptype) || {}) : (await S.rankFacetsBySource(z.key, z.ptype) || {});
       st.cats = (f.categories || []).slice().sort();
-      st.periods = normPeriods(f.periods || []);   /* 20261129K：同一周多种写法合并成一条 */
+      /* 20261129R：节点名原样（黑五 / 2026双11 都是人写的名字，不能归一成「第N周」） */
+      st.periods = (z.ptype === "event")
+        ? (f.periods || []).slice().filter(function (v, i, a) { return v && a.indexOf(v) === i; })
+        : normPeriods(f.periods || []);
       st.sites = (f.sites || []).slice().sort();
       fill(el.querySelector(".pp-cat"), st.cats, "全部类目", st.cat);
-      fill(el.querySelector(".pp-period"), st.periods, "全部期次", st.period);
+      fill(el.querySelector(".pp-period"), st.periods, z.ptype === "event" ? "全部节点" : "全部期次", st.period);
       fill(el.querySelector(".pp-site"), st.sites, "全部站点", st.site);
-      msg(el, "可选 " + st.cats.length + " 个类目 · " + st.periods.length + " 个期次；留空＝全部", true);
+      msg(el, "可选 " + st.cats.length + " 个类目 · " + st.periods.length + " 个" + (z.ptype === "event" ? "节点" : "期次") + "；留空＝全部", true);
     } catch (e) {
-      msg(el, "类目 / 期次读取失败，请重试", false);
+      msg(el, "类目 / " + (z.ptype === "event" ? "节点" : "期次") + "读取失败，请重试", false);
     }
   }
 
   async function doLoad(key, el) {
-    var st = ST[key], z = ZONES[key], S = sb();
+    var st = ST[key], z = ZONES[key], S = apiOf(z);
     if (st.busy) return;
-    if (!S || typeof S.listRankItems !== "function") { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
+    var _has = (z.api === "SBX_EV") ? (S && typeof S.listEventItems === "function") : (S && typeof S.listRankItems === "function");
+    if (!_has) { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
     if (!window.PrintFlag || typeof window.PrintFlag.bindImportPool !== "function") {
       msg(el, "核对池未就绪，请强刷页面后重试", false); return;
     }
@@ -153,7 +167,8 @@
        退一步去掉专区/站点条件再读一次 —— 峰值场景下宁可多带出一些图，
        也比整块报错、一张都看不到要好。 */
     async function query(useSource, useSite) {
-      return await S.listRankItems({
+      var fn = (z.api === "SBX_EV") ? S.listEventItems : S.listRankItems;
+      return await fn.call(S, {
         source: useSource ? z.key : undefined,
         periodType: z.ptype,
         category: st.cat || undefined,
@@ -182,7 +197,7 @@
       }
       rows = (rows || []).filter(function (r) { return r && r.image_url; });
       if (!rows.length) {
-        msg(el, "这个组合下没有图。试试把类目 / 期次 / 站点留空，或确认这一期确实传过。", false);
+        msg(el, "这个组合下没有图。试试把类目 / " + (z.ptype === "event" ? "节点" : "期次") + " / 站点留空，或确认这一次确实传过。", false);
         return;
       }
       var p = poolFor(key);
@@ -212,12 +227,12 @@
       '<div class="pp-card">' +
         '<div class="pp-card-head">' +
           '<b>印花补标 · 往期</b>' +
-          '<span class="pp-ver">v20261129N</span>' +
-          '<span class="pp-card-sub">' + esc(z.label) + '：按类目 / 期次把<b>以前传过的表</b>读出来，逐张勾「是不是印花」，不用重传表格</span>' +
+          '<span class="pp-ver">v20261129R</span>' +
+          '<span class="pp-card-sub">' + esc(z.label) + '：按类目 / ' + (z.ptype === "event" ? "节点" : "期次") + '把<b>以前传过的表</b>读出来，逐张勾「是不是印花」，不用重传表格</span>' +
         '</div>' +
         '<div class="pp-card-row">' +
           '<label>类目<select class="pp-cat"><option value="">全部类目</option></select></label>' +
-          '<label>期次<select class="pp-period"><option value="">全部期次</option></select></label>' +
+          '<label>' + (z.ptype === "event" ? "节点" : "期次") + '<select class="pp-period"><option value="">' + (z.ptype === "event" ? "全部节点" : "全部期次") + '</option></select></label>' +
           '<label>站点<select class="pp-site"><option value="">全部站点</option></select></label>' +
           '<button type="button" class="btn-primary small pp-load">读取并核对</button>' +
           '<span class="pp-msg"></span>' +
@@ -231,6 +246,7 @@
   function boot() {
     mount("rank", document.getElementById("rank-past-inline"));
     mount("rhythm", document.getElementById("rm-past-inline"));
+    mount("event", document.getElementById("ev-past-inline"));
     /* 切到面板时刷新一次清单（新传的表会多出新期次） */
     document.addEventListener("click", function (e) {
       var n = e.target && e.target.closest ? e.target.closest(".nav-item") : null;
@@ -238,6 +254,7 @@
       var t = n.getAttribute("data-target");
       if (t === "rank-card") loadFacets("rank", document.getElementById("rank-past-inline"));
       if (t === "rhythm-card") loadFacets("rhythm", document.getElementById("rm-past-inline"));
+      if (t === "event-card") loadFacets("event", document.getElementById("ev-past-inline"));
     });
   }
 

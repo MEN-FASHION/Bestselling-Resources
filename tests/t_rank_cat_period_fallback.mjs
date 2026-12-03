@@ -50,11 +50,13 @@ ok(/已自动显示该类目有数据的/.test(rank), "工具条文案要说明�
 ok(/CAT_PERIOD_HINT \? \('<br>' \+ esc\(CAT_PERIOD_HINT\)\) : ''\)/.test(rank), "空态要把该类目实际期次带上");
 
 /* ---------- 五、版本戳 ---------- */
-ok(/var BUILD = "20261129P"/.test(rank), "榜单脚本版本号要能看出这一版");
+ok(/var BUILD = "2026\d{4}[A-Z]"/.test(rank), "榜单脚本版本号要能看出这一版（实际：" + (rank.match(/var BUILD = "([^"]+)"/) || [])[1] + "）");
 const html = read("rank.html");
-ok(html.indexOf("js/rank.js?v=20261129P") >= 0, "rank.html 用新的缓存版本号，避免继续跑旧脚本");
-ok(html.indexOf("js/supabase.js?v=20261129P") >= 0, "数据层脚本同样换版本号");
-ok(html.indexOf("js/rank-period-norm.js?v=20261129P") >= 0, "期次归一脚本同样换版本号");
+const V = (html.match(/js\/rank\.js\?v=(20\d{6}[A-Z])/) || [])[1] || "";
+const BV = (rank.match(/var BUILD = "(20\d{6}[A-Z])"/) || [])[1] || "";
+ok(!!V && V === BV, "rank.html 的缓存版本号与脚本版本常量一致（" + V + " / " + BV + "）");
+ok(html.indexOf("js/supabase.js?v=" + V) >= 0, "数据层脚本用同一版本号");
+ok(html.indexOf("js/rank-period-norm.js?v=" + V) >= 0, "期次归一脚本用同一版本号");
 
 console.log("\n类目空图兜底自检：通过 " + pass + " 项，失败 " + fail + " 项");
 process.exit(fail ? 1 : 0);

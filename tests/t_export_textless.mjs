@@ -338,7 +338,7 @@ console.log("七、海报：只出图时没有文字位");
 console.log("八、整页高清图（天眼旁那个按钮）同样的口径");
 {
   const PS = fs.readFileSync("js/page-shot.js", "utf8");
-  ok(/var TEXT_KEEP = \{ rank: 1, rhythm: 1 \}/.test(PS), "整页图也只给两个专区留文字");
+  ok(/var TEXT_KEEP = \{ rank: 1, rhythm: 1 \}/.test(PS) || /var TEXT_KEEP = \{ rank: 1, event: 1, rhythm: 1/.test(PS), "整页图只给榜单类专区留文字");
   ok(/ST\.textless = !TEXT_KEEP\[ST\.key\]/.test(PS), "挂载时按专区判定");
   const iSkip = PS.indexOf("if (ST.textless) return;");
   const iPush = PS.indexOf('k: "text"');
