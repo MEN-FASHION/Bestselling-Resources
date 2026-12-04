@@ -69,7 +69,7 @@
   var CAP_MAX = 288;         // 每列上限
 
   var FACETS = { sites: [], periods: [], categories: [] };
-  /* 20261204A：尺码类型 —— 左侧「标码 / 大码」两个并行按钮。
+  /* 20261204B：尺码类型 —— 左侧「标码 / 大码」两个并行按钮。
      standard = 标码（历史与未标注的数据都算标码）；plus = 大码。
      两套各自一份「节点 / 类目」筛选面（SIZEFACETS），站点清单全站共用一份。 */
   var SIZETYPE = "standard";
@@ -84,7 +84,7 @@
   /* 20261129Q：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些节点 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过节点时记下来，工具条上说明
-  var BUILD = "20261204A";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261204B";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -1022,7 +1022,7 @@
     CACHE = null; CAP = CAP_STEP;
   }
 
-  /* ---------------- 标码 / 大码（20261204A） ----------------
+  /* ---------------- 标码 / 大码（20261204B） ----------------
    * 需求：类目菜单上方加两个并行按钮，切换看「标码」还是「大码」的数据。
    *   历史数据与以后没标注的数据 → 默认标码；标注了大码的批次 → 只在大码里出现。
    *   点「标码」= 打开标码这套类目/节点；点「大码」= 打开大码这套。
@@ -1081,7 +1081,8 @@
     if (note) {
       var has = !!(SIZEFACETS.plus && (SIZEFACETS.plus.periods || []).length);
       if (SIZETYPE === "plus" && !has) {
-        note.textContent = "还没有大码数据：到后台「营销节点榜」导入时把「尺码类型」选成大码即可。";
+        /* 20261204B：大码类目是单独一套（默认空，按需添加），这里顺带说清楚怎么进数据 */
+        note.textContent = "还没有大码数据：到后台「营销节点榜」把「尺码类型」选成大码再导入即可（大码的类目是单独一套，需要哪个点「自定义添加」加一个，或让表格带「叶子类目」列）。";
         note.classList.remove("hidden");
       } else {
         note.textContent = "";
@@ -5355,12 +5356,12 @@
     }
 
     /* 节点榜只读 event_batches（与榜单台账完全分开）：节点名 + 节点日期都从这里来 */
-    /* 20261204A：链接参数 st=plus 可直达大码页签（后台「实时预览」用） */
+    /* 20261204B：链接参数 st=plus 可直达大码页签（后台「实时预览」用） */
     try {
       var _stq = new URLSearchParams(location.search).get("st");
       if (_stq === "plus" || _stq === "standard") SIZETYPE = _stq;
     } catch (e) { /* 无参数时忽略 */ }
-    /* 20261204A：标码 / 大码各取一套 facets（节点 + 类目 + 节点日期） */
+    /* 20261204B：标码 / 大码各取一套 facets（节点 + 类目 + 节点日期） */
     var _fStd = null, _fPlus = null;
     try { _fStd = await SBX_EV.eventFacets("event", "standard"); } catch (e) { _fStd = null; }
     try { _fPlus = await SBX_EV.eventFacets("event", "plus"); } catch (e) { _fPlus = null; }
@@ -5434,7 +5435,7 @@
     }
     _defined.forEach(_pushSite);
     _dataSites.forEach(_pushSite);
-    /* 20261204A：另一套（标码/大码）里出现过的站点也列出来，
+    /* 20261204B：另一套（标码/大码）里出现过的站点也列出来，
        切页签时站点菜单不会因为「这一套没有该站点」而缩水 */
     [SIZEFACETS.standard, SIZEFACETS.plus].forEach(function (f) {
       ((f && f.sites) || []).forEach(_pushSite);

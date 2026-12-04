@@ -1,4 +1,4 @@
-/* 标码 / 大码（20261204A）
+/* 标码 / 大码（20261204B）
    诉求：营销节点榜类目菜单上方加两个并行按钮「标码 / 大码」——
         历史与以后没标注的数据默认标码，标注成大码的只在大码里出现，切换按钮就换内容。
    这份自检守的是：
@@ -64,6 +64,39 @@ console.log("五、样式");
 const CSS = read("css/style.css");
 ok(/\.size-seg button\.active/.test(CSS), "选中态高亮");
 ok(/\.size-seg-note/.test(CSS), "说明文案样式");
+
+/* 20261204B：大码类目独立 ----------------------------------------------------
+   诉求：大码的类目选择单独一套 —— 默认是空的，后期按需要自己加，
+         加进去的只出现在大码，跟标码区分开（标码那套一个字都不动）。 */
+console.log("六、大码类目独立一套");
+const SQL2_PATH = "sql/patch_20261204B_plus_cats.sql";
+ok(fs.existsSync(path.join(ROOT, SQL2_PATH)), "有大码类目池补丁脚本 " + SQL2_PATH);
+const SQL2 = read(SQL2_PATH);
+ok(/create table if not exists public\.rank_size_cats/.test(SQL2), "新建 rank_size_cats 表");
+ok(/uniq_rank_size_cats[\s\S]{0,120}\(size_type, name\)/.test(SQL2), "同一尺码下类目名唯一（不同尺码可同名）");
+ok(/pg_policies[\s\S]{0,200}categories/.test(SQL2), "权限策略照抄类目字典（不重新发明）");
+ok(/reload schema/i.test(SQL2), "刷新结构缓存");
+ok(!/alter table if exists public\.categories/.test(SQL2), "不碰 categories 表（标码字典零改动）");
+
+const SB = read("js/supabase.js");
+ok(/async listSizeCats\(sizeType\)/.test(SB), "数据层可读尺码专属类目池");
+ok(/async addSizeCat\(sizeType, name\)/.test(SB), "数据层可加尺码专属类目");
+ok(/async removeSizeCat\(sizeType, name\)/.test(SB), "数据层可删尺码专属类目");
+ok(/onConflict: "size_type,name"/.test(SB), "写入按 (尺码, 类目名) 幂等");
+ok(/rank_size_cats[\s\S]{0,400}catch \(e\) \{\s*return \[\];/.test(SB), "缺表时按空列表降级（不报错、不串标码）");
+
+ok(/function curSize\(\)/.test(AE), "后台能识别当前选的尺码");
+ok(/evCatList = \(sz === "plus"\) \? plusCats : dict/.test(AE), "大码下拉只给大码池，标码下拉仍用字典");
+ok(/大码暂无类目：可留空按表格类目列/.test(AE), "大码默认空的，给明确占位文案");
+ok(/const merged = dict\.slice\(\)/.test(AE), "台账筛选/导出仍能列出两套类目（不会筛不到大码）");
+ok(/RANK_CAT_KEY \+ "\." \+ curSize\(\)/.test(AE), "记忆的类目按尺码分别存（切换不串）");
+ok(/document\.querySelectorAll\('input\[name="ev-size"\]'\)/.test(AE), "切换标码/大码会换一套类目");
+ok(/SB\.addSizeCat\("plus", v\)/.test(AE), "大码「自定义添加」写大码池");
+ok(/SB\.removeSizeCat\("plus", v\)/.test(AE), "大码「自定义添加」输同名可删（有删除入口）");
+ok(/await SB\.addCategory\(v\)/.test(AE), "标码「自定义添加」仍走前台类目字典（原样）");
+ok(/id="ev-cat-hint"/.test(AH), "类目下面有口径说明位（为什么大码只有几个）");
+ok(/name="ev-size"/.test(AH) && AH.indexOf('name="ev-size"') < AH.indexOf('id="ev-cat"'), "尺码单选排在类目之前（先定尺码再看类目）");
+ok(/大码的类目是单独一套/.test(EJ), "前台大码空数据提示里说明了类目怎么加");
 
 console.log("\n标码/大码自检：通过 " + pass + " 项，失败 " + fail + " 项");
 process.exit(fail ? 1 : 0);

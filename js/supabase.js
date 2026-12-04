@@ -809,6 +809,47 @@ const SB = (() => {
       const { error } = await client.from("categories").insert({ name: n });
       if (error) throw new Error(error.message === "duplicate key value violates unique constraint \"categories_name_key\"" || (error.code === "23505") ? "该类目已存在" : (error.message || "新增失败"));
     },
+    /* ============ 尺码专属类目池（20261204B） ============
+       需求：大码的类目要能单独维护——默认是空的，后面需要哪个就加哪个，
+             加进去的只出现在大码，跟标码那套彻底分开。
+       实现：小表 rank_size_cats(size_type, name)，标码继续用 categories 字典。
+             没建表 / 没跑补丁脚本时不报错，按「空列表」处理（下拉空着，
+             表格自带「叶子类目」列照样能导），绝不会把标码类目当成大码类目。 */
+    async listSizeCats(sizeType) {
+      const st = sizeType === "standard" ? "standard" : "plus";
+      try {
+        const { data, error } = await client.from("rank_size_cats")
+          .select("name, sort_order").eq("size_type", st).order("sort_order").order("name");
+        if (error) throw error;
+        return (data || []).map(d => d.name).filter(n => n && String(n).trim());
+      } catch (e) {
+        return [];
+      }
+    },
+    async addSizeCat(sizeType, name) {
+      const st = sizeType === "standard" ? "standard" : "plus";
+      const n = (name || "").trim();
+      if (!n) throw new Error("类目名不能为空");
+      const { error } = await client.from("rank_size_cats").upsert(
+        { size_type: st, name: n }, { onConflict: "size_type,name" }
+      );
+      if (error) {
+        if (/relation .* does not exist|schema cache/i.test(error.message || "")) {
+          throw new Error("还没建大码类目表：请先执行 sql/patch_20261204B_plus_cats.sql");
+        }
+        if (/on conflict|unique or exclusion constraint/i.test(error.message || "")) {
+          throw new Error("大码类目表缺少唯一索引：请重跑 sql/patch_20261204B_plus_cats.sql");
+        }
+        throw new Error(error.message || "新增失败");
+      }
+      return n;
+    },
+    async removeSizeCat(sizeType, name) {
+      const st = sizeType === "standard" ? "standard" : "plus";
+      const { error } = await client.from("rank_size_cats").delete().eq("size_type", st).eq("name", String(name || "").trim());
+      if (error) throw new Error(error.message || "删除失败");
+    },
+
     // 管理员删除类目（仅从清单移除，不影响已上传图片）
     async removeCategory(name) {
       const { error } = await client.from("categories").delete().eq("name", name);

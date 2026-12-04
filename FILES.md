@@ -38,7 +38,13 @@
 前台两个按钮在 `event.html` 的 `#rk-size-seg`，切换逻辑在 `js/event.js`（`switchSizeType` / `SIZEFACETS`），
 过滤与写入在 `js/event-data.js`（`rankSizeColumn` / `_sizeCond` / `setEventBatchSize`），
 后台导入的「尺码类型」单选与台账「改为大码 / 标码」在 `admin.html` + `js/admin-event.js`。
-自检：`node tests/t_event_size_split.mjs`（33 项）。
+
+大码类目独立一套（20261204B）：`sql/patch_20261204B_plus_cats.sql` 新建 `rank_size_cats`（尺码, 类目名）表，
+**只给大码用，初始为空**；后台「类目」下拉按当前尺码取（标码 = `categories` 字典，大码 = `rank_size_cats`），
+读写方法在 `js/supabase.js`（`listSizeCats` / `addSizeCat` / `removeSizeCat`），
+面板逻辑在 `js/admin-event.js`（`curSize` / `loadRankCats` / `#ev-cat-add` / `#ev-cat-hint`）。
+标码那套类目一个字都没改；前台大码的类目菜单仍按数据聚合（有大码数据才出现）。
+自检：`node tests/t_event_size_split.mjs`（56 项）。
 
 ## 二、样式（1 个）
 

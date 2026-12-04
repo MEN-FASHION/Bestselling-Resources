@@ -212,8 +212,8 @@ console.log("二、人工标记优先");
   ok(/data-target="printflag-card"/.test(ADMINHTML), "侧栏有「印花补标」入口");
   ok(/"printflag-card": ""/.test(ADMINJS), "任一管理员都能进（不绑专区，只有图上圈选、不改他人数据）");
   ok(/PrintFlagAdmin\.init/.test(ADMINJS), "首次进面板才挂载（不会一进后台就多一次请求）");
-  ok(/admin-printflag\.js\?v=20261204A/.test(ADMINHTML), "补标面板脚本已引入后台");
-  ok(/print-flag\.js\?v=20261204A/.test(ADMINHTML), "核对池脚本已引入后台（且在 admin 系列之前）");
+  ok(/admin-printflag\.js\?v=20261204B/.test(ADMINHTML), "补标面板脚本已引入后台");
+  ok(/print-flag\.js\?v=20261204B/.test(ADMINHTML), "核对池脚本已引入后台（且在 admin 系列之前）");
   ok(ADMINHTML.indexOf("print-flag.js") < ADMINHTML.indexOf("admin-rank.js"),
     "脚本顺序：核对池先于榜单面板（否则解析完挂不上池子）");
 
@@ -239,7 +239,7 @@ console.log("二、人工标记优先");
   let stale = [];
   pages.forEach((f) => {
     const h = fs.readFileSync(f, "utf8");
-    if (!/20261204A/.test(h)) stale.push(f);
+    if (!/20261204B/.test(h)) stale.push(f);
     if (/\?v=20261129[A-Q]/.test(h)) stale.push(f + "(旧戳)");
   });
   ok(stale.length === 0, "六个前台页面版本戳都已升级（不会读到旧脚本）", stale.join(","));

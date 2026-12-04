@@ -69,7 +69,7 @@ function errHint(err, prefix) {
 window.SBX_EV = Object.create(window.SB || window.SBX || {});
 
 Object.assign(window.SBX_EV, {
-    /* 20261204A：尺码类型（standard 标码 / plus 大码）列探测。
+    /* 20261204B：尺码类型（standard 标码 / plus 大码）列探测。
        库里还没有这一列时不报错：标码照旧看全部历史数据，大码当作空集。 */
     async rankSizeColumn() {
       if (this._szColOk !== null && this._szColOk !== undefined) return this._szColOk;
@@ -128,7 +128,7 @@ Object.assign(window.SBX_EV, {
       };
       /* 20261113B：按数据域隔离（趋势上升榜 / 上新节奏 / 标题组词台） */
       const _srcOk = f.source ? await this.rankSourceColumn() : true;
-      /* 20261204A：尺码类型过滤（标码 / 大码） */
+      /* 20261204B：尺码类型过滤（标码 / 大码） */
       const _sizeType = f.sizeType ? String(f.sizeType) : "";
       const _sizeOk = _sizeType ? await this.rankSizeColumn() : false;
       const out = [];
@@ -482,7 +482,7 @@ Object.assign(window.SBX_EV, {
       };
       /* 20261113B：批次也要记数据域，后台台账才能按专区分开看 */
       if (b.source) payload.source = b.source;
-      /* 20261204A：批次记尺码类型（standard 标码 / plus 大码），前台左侧两个按钮按它分家 */
+      /* 20261204B：批次记尺码类型（standard 标码 / plus 大码），前台左侧两个按钮按它分家 */
       payload.size_type = (b.sizeType === "plus") ? "plus" : "standard";
       /* 节点日期（可空）：前台节点下拉按它排序，黑五不会被排在双11后面 */
       if (b.node_date) payload.node_date = b.node_date;
@@ -648,7 +648,7 @@ Object.assign(window.SBX_EV, {
       /* 20261113B：只清「本专区」的数据，另一专区同槽位的数据不动 */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204A：同一个类目 / 节点下「标码」和「大码」是两套数据，清理时不能互相删 */
+      /* 20261204B：同一个类目 / 节点下「标码」和「大码」是两套数据，清理时不能互相删 */
       const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
       let items = 0;
@@ -1098,7 +1098,7 @@ Object.assign(window.SBX_EV, {
       /* 20261113B：按数据域删除（撤销本次导入时不能连带清掉其它专区） */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204A：撤销只清「同一尺码类型」的数据，别把另一套（标码/大码）一起撤掉 */
+      /* 20261204B：撤销只清「同一尺码类型」的数据，别把另一套（标码/大码）一起撤掉 */
       const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
       let removed = 0;
@@ -1321,7 +1321,7 @@ window.SBX_EV.listEventItems = function (filter) {
 /* 节点下拉要按日期排：台账里可选的 node_date 一并带出来 */
 (function () {
   var raw = window.SBX_EV.rankFacetsBySource;
-  /* 20261204A：sizeType（standard 标码 / plus 大码）——
+  /* 20261204B：sizeType（standard 标码 / plus 大码）——
      两个页签各拿一套「节点 / 类目 / 站点」，历史没标尺码的数据算标码。 */
   window.SBX_EV.eventFacets = async function (periodType, sizeType) {
     var out = await raw.call(this, "event", periodType || "event", sizeType);
@@ -1353,7 +1353,7 @@ window.SBX_EV.listEventItems = function (filter) {
   };
 })();
 
-/* 20261204A：把某一批上传记录改成「标码 / 大码」。
+/* 20261204B：把某一批上传记录改成「标码 / 大码」。
    历史数据默认就是标码，个别批次想归到大码时用这里改（只改台账标记，不动图片数据）。 */
 window.SBX_EV.setEventBatchSize = async function (id, sizeType) {
   var bid = String(id || "").trim();

@@ -21,10 +21,11 @@
   const SOURCE = "event";
   /* 20261129T：面板标题旁的版本徽标由这里写入 —— HTML 里留空，
      所以「徽标是空的」= 浏览器在用旧版 js（这是刚踩过的坑：包已更新，页面还是旧脚本）。 */
-  const BUILD = "20261204A";
+  const BUILD = "20261204B";
 
   let rankSites = [];     // [{id,name,sort_order}]
-  let rankCats = [];      // 类目管理里的类目名
+  let rankCats = [];      // 台账筛选 / 导出用的类目总清单（标码字典 + 大码池）
+  let evCatList = [];     // 导入下拉当前尺码那一套（20261204B：标码=字典，大码=大码池）
   let rankParsed = null;  // { rows:[], headers:[], missing:[] }
   let rankPeriods = [];   // 由上传记录聚合：[{label,type,rows,batches}]
   let rankGroups = [];    // 地区分组：[{name, members:[站点名…]}]（如「欧洲」= 英国/德国/法国…）
@@ -504,28 +505,55 @@
      以前下拉一重建（打开面板、改「类目管理」、导完一次）就把已选的类目丢掉，
      下一个值是「请选择类目…」或别的类目，导进去的类目和用户以为的不是同一个。
      现在：换过就记住；重建时即使它不在「类目管理」里，也补回一个选项，绝不静默丢。 */
+  /* 20261204B：类目下拉按尺码分家 ——
+     标码 = 原来的「类目字典」categories（一个字不改）；
+     大码 = 大码专属类目池（默认空，需要哪个点「自定义添加」加一个，只在大码里出现）。
+     记忆的类目也按尺码分别存，切换尺码不会把另一套的类目塞进来。 */
   const RANK_CAT_KEY = "sb.rank.pickCat";
+  function curSize() {
+    return (document.querySelector('input[name="ev-size"]:checked') || {}).value === "plus" ? "plus" : "standard";
+  }
   function rankCatMemo(v) {
+    const key = RANK_CAT_KEY + "." + curSize();
     try {
-      if (v === undefined) return localStorage.getItem(RANK_CAT_KEY) || "";
-      localStorage.setItem(RANK_CAT_KEY, String(v || ""));
+      if (v === undefined) return localStorage.getItem(key) || "";
+      localStorage.setItem(key, String(v || ""));
     } catch (e) { /* 隐私模式忽略 */ }
     return "";
   }
 
   async function loadRankCats() {
-    try { rankCats = await SB.listActiveCats(); } catch (e) { rankCats = []; }
+    const sz = curSize();
+    /* rankCats = 台账筛选 / 导出用的总清单（标码字典 + 大码池，两套都列，筛选才找得到）；
+       evCatList = 导入下拉专用，按当前尺码只给那一套（标码字典 / 大码池）。 */
+    let dict = [];
+    try { dict = await SB.listActiveCats(); } catch (e) { dict = []; }
+    let plusCats = [];
+    try { plusCats = await SB.listSizeCats("plus"); } catch (e) { plusCats = []; }
+    const merged = dict.slice();
+    plusCats.forEach((n) => { if (merged.indexOf(n) < 0) merged.push(n); });
+    rankCats = merged;
+    evCatList = (sz === "plus") ? plusCats : dict;
+
     const sel = $("#ev-cat");
     if (!sel) return;
     const keep = sel.value || rankCatMemo();
     const CATS = window.CAT_SEARCH;
     let favs = [];
-    try { favs = await SB.myFavCats(); } catch (e) { favs = []; }
-    const ordered = CATS ? CATS.sortCats(rankCats, favs) : rankCats.map(n => ({ name: n, fav: false }));
-    sel.innerHTML = '<option value="">请选择类目…</option>' +
-      ordered.map(o => '<option value="' + escAttr(o.name) + '">' + (o.fav ? "★ " : "") + escHtml(o.name) + '</option>').join("");
+    if (sz !== "plus") { try { favs = await SB.myFavCats(); } catch (e) { favs = []; } }
+    const ordered = CATS ? CATS.sortCats(evCatList, favs) : evCatList.map(n => ({ name: n, fav: false }));
+    if (sz === "plus") {
+      /* 大码默认是空的：不给「请选择类目…」之外任何标码类目，避免误以为大码也有一整套 */
+      sel.innerHTML = ordered.length
+        ? '<option value="">大码类目（可留空，按表格类目列）…</option>' +
+          ordered.map(o => '<option value="' + escAttr(o.name) + '">' + escHtml(o.name) + '</option>').join("")
+        : '<option value="">大码暂无类目：可留空按表格类目列，或点「自定义添加」</option>';
+    } else {
+      sel.innerHTML = '<option value="">请选择类目…</option>' +
+        ordered.map(o => '<option value="' + escAttr(o.name) + '">' + (o.fav ? "★ " : "") + escHtml(o.name) + '</option>').join("");
+    }
     if (keep) {
-      /* 记忆的类目若不在「类目管理」里（历史/临时类目），补一个选项，别把用户的已选清掉 */
+      /* 记忆的类目若不在清单里（历史/临时类目），补一个选项，别把用户的已选清掉 */
       let has = false;
       for (const op of Array.from(sel.options)) if (op.value === keep) { has = true; break; }
       if (!has) {
@@ -535,9 +563,30 @@
       }
       sel.value = keep;
     }
+    /* 同一行给一句口径说明：让「为什么大码只有几个类目」一眼看明白 */
+    const hint = $("#ev-cat-hint");
+    if (hint) {
+      hint.textContent = (sz === "plus")
+        ? (ordered.length
+            ? "大码类目单独一套（共 " + ordered.length + " 个），只在大码里出现，不影响标码"
+            : "大码类目单独一套，默认是空的：需要哪个就点「自定义添加」加一个")
+        : "标码类目沿用「标签管理 → 前台类目」那一套";
+    }
+    /* 「自定义添加」按钮：标码那套是改全站类目字典，仍只给超管；
+       大码那套只影响大码自己的下拉，负责导入的人就能维护，不对非超管藏起来。 */
+    const addBtn = $("#ev-cat-add");
+    if (addBtn) {
+      let sup = false;
+      try { sup = (typeof window.isTagSuper === "function" && !!window.isTagSuper()) || (typeof window.isSuper === "function" && !!window.isSuper()); } catch (e) { sup = false; }
+      addBtn.classList.toggle("hidden", sz !== "plus" && !sup);
+      addBtn.textContent = (sz === "plus") ? "自定义添加（大码）" : "自定义添加";
+      addBtn.title = (sz === "plus")
+        ? "新增大码专属类目（只在大码里出现，可在同一处输入同名再确认来删除）"
+        : "新增类目（改前台类目字典，仅超级管理员）";
+    }
     // 类目很多时先搜再选；搜索只隐藏不匹配项，不动已选中的值
     if (CATS) {
-      CATS.mountBox(sel, "cat-search-rank", "搜索类目…", (v) => { CATS.kw("rank", v); CATS.filterSelect(sel, v); });
+      CATS.mountBox(sel, "cat-search-rank", sz === "plus" ? "搜索大码类目…" : "搜索类目…", (v) => { CATS.kw("rank", v); CATS.filterSelect(sel, v); });
       CATS.filterSelect(sel, CATS.kw("rank"));
     }
   }
@@ -1131,7 +1180,7 @@
     }
 
     const mode = (document.querySelector('input[name="ev-mode"]:checked') || {}).value === "append" ? "append" : "replace";
-    /* 20261204A：这批数据属于「标码」还是「大码」——前台左侧两个按钮就是按它分家。
+    /* 20261204B：这批数据属于「标码」还是「大码」——前台左侧两个按钮就是按它分家。
        默认标码；历史数据都算标码，所以老表直接导入不受影响。 */
     const sizeType = (document.querySelector('input[name="ev-size"]:checked') || {}).value === "plus" ? "plus" : "standard";
     /* 20261113C：数据域固定为趋势上升榜（本面板只管自己）。
@@ -1469,7 +1518,7 @@
             periodLabel: g.period, category: g.category, sites: g.sites || [],
             /* 只清本次那个域的数据，别把另两个专区的同槽位数据一起清掉 */
             source: g.source || info.source || "",
-            /* 20261204A：同一槽位下「标码 / 大码」是两套数据，撤销只清本次这一套 */
+            /* 20261204B：同一槽位下「标码 / 大码」是两套数据，撤销只清本次这一套 */
             sizeType: g.sizeType || "",
           });
           removed += n;
@@ -1497,7 +1546,7 @@
     return String((b && b.site) || "").split(",").map(s => s.trim()).filter(Boolean);
   }
   function batchSlotKey(b) {
-    /* 20261204A：同一个「节点 · 类目 · 站点」下，标码和大码是两套数据，条数不能合并算 */
+    /* 20261204B：同一个「节点 · 类目 · 站点」下，标码和大码是两套数据，条数不能合并算 */
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
       batchSites(b).slice().sort().join("|"), (b && b.size_type) === "plus" ? "plus" : "standard"].join("\u0001");
   }
@@ -2159,7 +2208,7 @@
       /* 20261113B：标出这批属于哪个专区，避免三个域的数据看到一起以为是串了 */
       const srcName = b.source === "rhythm" ? "上新节奏"
         : (b.source === "title" ? "标题组词台" : (b.source === "event" ? "营销节点榜" : "趋势上升榜"));
-      /* 20261204A：这一批是标码还是大码，台账里直接标出来 */
+      /* 20261204B：这一批是标码还是大码，台账里直接标出来 */
       const szTag = (b.size_type === "plus") ? "【大码】" : "【标码】";
       main.textContent = "【" + srcName + "】" + szTag + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
       /* 20261113L：这一批是谁传的，一眼能看到；不是自己传的会写明「只有上传人可改」 */
@@ -2204,7 +2253,7 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      /* 20261204A：把这一批改成「大码 / 标码」（只改台账标记，不动图片数据） */
+      /* 20261204B：把这一批改成「大码 / 标码」（只改台账标记，不动图片数据） */
       const szBtn = document.createElement("button");
       szBtn.type = "button"; szBtn.className = "btn-ghost small";
       szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
@@ -2336,9 +2385,9 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
-    /* 20261204A：预览也要能看大码（前台按 st 参数进来直接落在对应页签） */
+    /* 20261204B：预览也要能看大码（前台按 st 参数进来直接落在对应页签） */
     q.push("st=" + (rankPv.ssize === "plus" ? "plus" : "standard"));
-    /* 20261204A：本面板是营销节点榜，预览页必须是 event.html（原来错写成 rank.html，
+    /* 20261204B：本面板是营销节点榜，预览页必须是 event.html（原来错写成 rank.html，
        一按「刷新 / 全屏」预览就跳到趋势上升榜去了） */
     return "event.html?" + q.join("&");
   }
@@ -2470,6 +2519,35 @@
 
     const catAdd = $("#ev-cat-add");
     if (catAdd) catAdd.onclick = async () => {
+      const sz = curSize();
+      /* 20261204B：大码有自己的类目池 —— 加进来的只在大码出现，不动标码字典。
+         大码池里的类目想删掉：再输入一次同名并确认即可（面板上没有多余按钮）。 */
+      if (sz === "plus") {
+        const v = (await uiPrompt("输入新的大码类目名称（只在大码里出现，不影响标码）；\n要删掉某个大码类目，就输入它已存在的名字再确认。") || "").trim();
+        if (!v) return;
+        let exist = false;
+        try { exist = (await SB.listSizeCats("plus")).indexOf(v) >= 0; } catch (e) { exist = false; }
+        if (exist) {
+          const yes = (typeof uiConfirm === "function")
+            ? await uiConfirm("大码类目「" + v + "」已经存在，要从大码类目列表里删掉吗？（已导入的大码数据不会被删）")
+            : true;
+          if (!yes) return;
+          try {
+            await SB.removeSizeCat("plus", v);
+            await loadRankCats();
+            sbToast("已从大码类目里移除「" + v + "」（已导入的数据不受影响）", true);
+          } catch (e) { sbToast((e && e.message) || "删除失败", false); }
+          return;
+        }
+        try {
+          await SB.addSizeCat("plus", v);
+          await loadRankCats();
+          const sel0 = $("#ev-cat");
+          if (sel0) { sel0.value = v; rankCatMemo(v); if (rankParsed) renderRankPreview(); }
+          sbToast("已新增大码类目「" + v + "」（只在大码里出现，标码不受影响）", true);
+        } catch (e) { sbToast((e && e.message) || "新增失败", false); }
+        return;
+      }
       const v = (await uiPrompt("输入新类目名称（将同步到「标签管理 → 前台类目」）：") || "").trim();
       if (!(typeof window.isTagSuper === "function" && window.isTagSuper())) {
         sbToast("无权限：新增类目只有超级管理员可操作", false);
@@ -2485,6 +2563,22 @@
         sbToast("已新增类目「" + v + "」", true);
       } catch (e) { sbToast((e && e.message) || "新增类目失败", false); }
     };
+
+    /* 20261204B：切换「标码 / 大码」= 换一套类目池。
+       切过去先把旧选择清掉（两套类目不通用），预览跟着重算，免得「以为选了 A、其实写的是 B」。 */
+    document.querySelectorAll('input[name="ev-size"]').forEach((r) => {
+      if (r.getAttribute("data-bound") === "1") return;
+      r.setAttribute("data-bound", "1");
+      r.addEventListener("change", async () => {
+        const sel = $("#ev-cat");
+        if (sel) sel.value = "";
+        rankCatMemo("");
+        await loadRankCats();
+        const btn = $("#ev-cat-add");
+        if (btn) btn.title = (curSize() === "plus") ? "新增大码专属类目（只在大码里出现）" : "新增类目（改前台类目字典，仅超级管理员）";
+        if (rankParsed) renderRankPreview();
+      });
+    });
 
     const file = $("#ev-file");
     if (file) file.onchange = onRankFileChange;
