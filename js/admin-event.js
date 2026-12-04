@@ -21,7 +21,7 @@
   const SOURCE = "event";
   /* 20261129T：面板标题旁的版本徽标由这里写入 —— HTML 里留空，
      所以「徽标是空的」= 浏览器在用旧版 js（这是刚踩过的坑：包已更新，页面还是旧脚本）。 */
-  const BUILD = "20261129T";
+  const BUILD = "20261129V";
 
   let rankSites = [];     // [{id,name,sort_order}]
   let rankCats = [];      // 类目管理里的类目名

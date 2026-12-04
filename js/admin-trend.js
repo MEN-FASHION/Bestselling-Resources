@@ -13,7 +13,20 @@ let trendPickedCover = null;
 
 let trendList = [];
 
-let trendCategory = "";
+/* 20261129U：趋势文件支持「一条记录挂多个类目」。
+   存储仍是 trends.category 一列，多类目用英文逗号连接（如「卫衣,套装,连衣裙」）；
+   读出来时统一按 [,，、] 拆开，兼容人工在库里直接改的历史写法。 */
+let trendCategories = [];
+
+const TREND_CAT_SEP = ",";
+function splitTrendCats(v) {
+    return String(v == null ? "" : v)
+      .split(/[,，、]/).map(x => x.trim()).filter(Boolean)
+      .filter((x, i, a) => a.indexOf(x) === i);
+}
+function joinTrendCats(arr) {
+    return splitTrendCats((arr || []).join(TREND_CAT_SEP)).join(TREND_CAT_SEP);
+}
 
 // 已选类目（引用视觉专区类目）
 let trendCatOptions = [];
@@ -22,7 +35,7 @@ let trendCatOptions = [];
 let trendEditCatOptions = [];
 
 // 编辑弹窗可选类目候选
-let trendEditCategory = "";
+let trendEditCategories = [];
 
 // 编辑弹窗当前类目
 let trendEditCover = null;
@@ -86,6 +99,13 @@ function bindTrend() {
       if (btn) chooseCategory(btn.dataset.cat);
     });
     if (catAddBtn) catAddBtn.addEventListener("click", customAddCategory);
+    /* 20261129U：多选下拉改成「选完不收起」，所以补两件事：
+       点进搜索框重新铺列表、点页面其它地方收起。 */
+    if (catSearch) catSearch.addEventListener("focus", renderCatResults);
+    document.addEventListener("click", (e) => {
+      if (e.target && e.target.closest && e.target.closest(".cat-picker")) return;
+      document.querySelectorAll(".cat-results").forEach(x => x.classList.add("hidden"));
+    });
     if (upBtn) upBtn.addEventListener("click", () => doUploadTrend(title.value.trim()));
     if (refresh) refresh.addEventListener("click", loadTrendList);
     if (title) title.addEventListener("input", () => { if (upBtn) upBtn.disabled = !(title.value.trim() && trendPickedFile); });
@@ -114,7 +134,7 @@ function renderCatResults() {
     const catResults = document.querySelector("#trend-cat-results");
     if (!catSearch || !catResults) return;
     const kw = (catSearch.value || "").trim().toLowerCase();
-    let list = trendCatOptions.filter(c => c && c !== trendCategory);
+    let list = trendCatOptions.filter(c => c && trendCategories.indexOf(c) < 0);
     if (kw) list = list.filter(c => c.toLowerCase().indexOf(kw) >= 0);
     list = list.slice(0, 12);
     if (!list.length) { catResults.classList.add("hidden"); catResults.innerHTML = ""; return; }
@@ -131,12 +151,15 @@ function renderCatResults() {
   }
 
 function chooseCategory(c) {
-    trendCategory = c;
+    const v = String(c || "").trim();
+    if (!v) return;
+    if (trendCategories.indexOf(v) < 0) trendCategories = trendCategories.concat([v]);
     renderTrendCategoryChosen();
     const catSearch = document.querySelector("#trend-cat-search");
-    const catResults = document.querySelector("#trend-cat-results");
+    /* 20261129U：多选时不收起下拉 —— 清空关键词后重新铺一遍剩余类目，
+       可以连着点几个，不用每个都重新输入。 */
     if (catSearch) catSearch.value = "";
-    if (catResults) { catResults.innerHTML = ""; catResults.classList.add("hidden"); }
+    renderCatResults();
   }
 
 function renderTrendCategoryChosen() {
@@ -144,17 +167,20 @@ function renderTrendCategoryChosen() {
     const tip = document.querySelector("#trend-cat-tip");
     if (!box) return;
     box.innerHTML = "";
-    if (trendCategory) {
+    trendCategories.forEach((c) => {
       const chip = document.createElement("span");
       chip.className = "cat-chip";
       chip.innerHTML = '<span class="cc-name"></span><button type="button" class="cc-x" title="移除">×</button>';
-      chip.querySelector(".cc-name").textContent = trendCategory;
-      chip.querySelector(".cc-x").onclick = () => { trendCategory = ""; renderTrendCategoryChosen(); };
+      chip.querySelector(".cc-name").textContent = c;
+      chip.querySelector(".cc-x").onclick = () => {
+        trendCategories = trendCategories.filter(x => x !== c);
+        renderTrendCategoryChosen(); renderCatResults();
+      };
       box.appendChild(chip);
-    }
-    if (tip) tip.textContent = trendCategory
-      ? "已选择：视觉专区类目「" + trendCategory + "」"
-      : "搜索已有类目点选，或点下方按钮自定义添加新类目。";
+    });
+    if (tip) tip.textContent = trendCategories.length
+      ? "已选择 " + trendCategories.length + " 个类目：「" + trendCategories.join("、") + "」（可继续搜索添加，点 × 移除）"
+      : "搜索已有类目点选（可多选），或点下方按钮自定义添加新类目。";
   }
 
 async function customAddCategory() {
@@ -170,7 +196,7 @@ async function customAddCategory() {
       await SB.addCategory(name);
       if (!trendCatOptions.includes(name)) trendCatOptions = trendCatOptions.concat([name]);
       chooseCategory(name);
-      sbToast("已添加类目「" + name + "」");
+      sbToast("已添加并选中类目「" + name + "」");
     } catch (e) {
       sbToast("添加类目失败（可能已存在）：" + (e.message || ""), false);
     }
@@ -181,7 +207,7 @@ async function doUploadTrend(t) {
     if (!guardZone("trend", "无权限：只有可操作趋势专区的管理员可上传")) return;
     if (!trendPickedFile) return sbToast("未填写项：「PDF 文件」", false);
     if (!t) return sbToast("未填写项：「文件标题」", false);
-    if (!trendCategory) return sbToast("未填写项：「选择类目」", false);
+    if (!trendCategories.length) return sbToast("未填写项：「选择类目」", false);
     if (!trendPickedCover) return sbToast("未填写项：「封面图」", false);
     const description = (document.querySelector("#trend-description")?.value || "").trim();
     if (!description) return sbToast("未填写项：「简介/介绍」", false);
@@ -199,11 +225,11 @@ async function doUploadTrend(t) {
       const res = await SB.uploadTrendFileXHR(trendPickedFile, trendPickedCover, onP);
       await SB.addTrendRecord({
         title: t, tag, path: res.path, cover: res.cover || "",
-        category: trendCategory, description, file_type: "pdf",
+        category: joinTrendCats(trendCategories), description, file_type: "pdf",
       });
       trendPickedFile = null;
       trendPickedCover = null;
-      trendCategory = "";
+      trendCategories = [];
       const fileInput = document.querySelector("#trend-file-input");
       if (fileInput) fileInput.value = "";
       const coverInput = document.querySelector("#trend-cover-input");
@@ -251,7 +277,8 @@ function renderTrendList() {
     trendList.forEach(t => {
       const row = document.createElement("div");
       row.className = "trend-admin-row";
-      const catTxt = t.category ? (" · " + t.category) : "";
+      const _cats = splitTrendCats(t.category);
+      const catTxt = _cats.length ? (" · " + _cats.join(" / ")) : "";
       row.innerHTML =
         '<div class="trend-cov"></div>' +
         '<div class="trend-admin-info">' +
@@ -305,7 +332,7 @@ async function confirmDeleteTrend(t) {
     const catResults = document.querySelector("#trend-edit-cat-results");
     if (!catSearch || !catResults) return;
     const kw = (catSearch.value || "").trim().toLowerCase();
-    let list = trendEditCatOptions.filter(c => c && c !== trendEditCategory);
+    let list = trendEditCatOptions.filter(c => c && trendEditCategories.indexOf(c) < 0);
     if (kw) list = list.filter(c => c.toLowerCase().indexOf(kw) >= 0);
     list = list.slice(0, 12);
     if (!list.length) { catResults.classList.add("hidden"); catResults.innerHTML = ""; return; }
@@ -322,12 +349,13 @@ async function confirmDeleteTrend(t) {
   }
 
 function chooseTrendEditCategory(c) {
-    trendEditCategory = c;
+    const v = String(c || "").trim();
+    if (!v) return;
+    if (trendEditCategories.indexOf(v) < 0) trendEditCategories = trendEditCategories.concat([v]);
     renderTrendEditCatChosen();
     const catSearch = document.querySelector("#trend-edit-cat-search");
-    const catResults = document.querySelector("#trend-edit-cat-results");
     if (catSearch) catSearch.value = "";
-    if (catResults) { catResults.innerHTML = ""; catResults.classList.add("hidden"); }
+    renderTrendEditCatResults();
   }
 
 function renderTrendEditCatChosen() {
@@ -335,17 +363,20 @@ function renderTrendEditCatChosen() {
     const tip = document.querySelector("#trend-edit-cat-tip");
     if (!box) return;
     box.innerHTML = "";
-    if (trendEditCategory) {
+    trendEditCategories.forEach((c) => {
       const chip = document.createElement("span");
       chip.className = "cat-chip";
       chip.innerHTML = '<span class="cc-name"></span><button type="button" class="cc-x" title="移除">×</button>';
-      chip.querySelector(".cc-name").textContent = trendEditCategory;
-      chip.querySelector(".cc-x").onclick = () => { trendEditCategory = ""; renderTrendEditCatChosen(); };
+      chip.querySelector(".cc-name").textContent = c;
+      chip.querySelector(".cc-x").onclick = () => {
+        trendEditCategories = trendEditCategories.filter(x => x !== c);
+        renderTrendEditCatChosen(); renderTrendEditCatResults();
+      };
       box.appendChild(chip);
-    }
-    if (tip) tip.textContent = trendEditCategory
-      ? "已选择：视觉专区类目「" + trendEditCategory + "」"
-      : "搜索已有类目点选，或点下方按钮自定义添加新类目。";
+    });
+    if (tip) tip.textContent = trendEditCategories.length
+      ? "已选择 " + trendEditCategories.length + " 个类目：「" + trendEditCategories.join("、") + "」（可继续搜索添加，点 × 移除）"
+      : "搜索已有类目点选（可多选），或点下方按钮自定义添加新类目。";
   }
 
 async function customAddTrendEditCategory() {
@@ -361,7 +392,7 @@ async function customAddTrendEditCategory() {
       await SB.addCategory(name);
       if (!trendEditCatOptions.includes(name)) trendEditCatOptions = trendEditCatOptions.concat([name]);
       chooseTrendEditCategory(name);
-      sbToast("已添加类目「" + name + "」");
+      sbToast("已添加并选中类目「" + name + "」");
     } catch (e) {
       sbToast("添加类目失败（可能已存在）：" + (e.message || ""), false);
     }
@@ -378,7 +409,7 @@ function openTrendEditModal(t) {
     const radios = document.querySelectorAll('input[name="trend-edit-tag"]');
     radios.forEach(r => { r.checked = (r.value === (t.tag || "类目")); });
     // 回填类目
-    trendEditCategory = t.category || "";
+    trendEditCategories = splitTrendCats(t.category);
     renderTrendEditCatChosen();
     // 回填简介
     document.querySelector("#trend-edit-desc").value = t.description || "";
@@ -421,7 +452,7 @@ async function saveTrendEdit() {
     const radios = document.querySelectorAll('input[name="trend-edit-tag"]');
     const tag = Array.prototype.find.call(radios, r => r.checked)?.value || "类目";
     if (!title) return sbToast("未填写项：「文件标题」", false);
-    if (!trendEditCategory) return sbToast("未填写项：「选择类目」", false);
+    if (!trendEditCategories.length) return sbToast("未填写项：「选择类目」", false);
     if (!desc) return sbToast("未填写项：「简介/介绍」", false);
     if (!trendEditData) return;
     const save = document.querySelector("#trend-edit-save");
@@ -445,7 +476,7 @@ async function saveTrendEdit() {
         }
       }
       await SB.updateTrendRecord(trendEditData.id,
-        { title, tag, category: trendEditCategory, description: desc, cover });
+        { title, tag, category: joinTrendCats(trendEditCategories), description: desc, cover });
       sbToast("趋势文件已更新");
       closeTrendEditModal();
       loadTrendList();
@@ -494,6 +525,8 @@ function bindTrendEditModal() {
     const catSearch = document.querySelector("#trend-edit-cat-search");
     const catResults = document.querySelector("#trend-edit-cat-results");
     if (catSearch) catSearch.addEventListener("input", renderTrendEditCatResults);
+    /* 20261129U：编辑弹窗的类目也是多选，聚焦重新铺列表（点选后不再自动收起） */
+    if (catSearch) catSearch.addEventListener("focus", renderTrendEditCatResults);
     if (catResults) {
       catResults.addEventListener("click", (e) => {
         const b = e.target.closest(".cat-option");
@@ -503,9 +536,9 @@ function bindTrendEditModal() {
     const addBtn = document.querySelector("#trend-edit-cat-add-btn");
     if (addBtn) addBtn.addEventListener("click", customAddTrendEditCategory);
     document.addEventListener("click", (e) => {
-      if (catResults && !catResults.contains(e.target) && e.target !== catSearch) {
-        catResults.classList.add("hidden");
-      }
+      /* 点弹窗里的已选 chip（×）不算「点外面」，否则 chip 一移除下拉就没了 */
+      if (e.target && e.target.closest && e.target.closest(".cat-picker")) return;
+      if (catResults) catResults.classList.add("hidden");
     });
   }
 

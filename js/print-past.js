@@ -227,7 +227,7 @@
       '<div class="pp-card">' +
         '<div class="pp-card-head">' +
           '<b>印花补标 · 往期</b>' +
-          '<span class="pp-ver">v20261129T</span>' +
+          '<span class="pp-ver">v20261129V</span>' +
           '<span class="pp-card-sub">' + esc(z.label) + '：按类目 / ' + (z.ptype === "event" ? "节点" : "期次") + '把<b>以前传过的表</b>读出来，逐张勾「是不是印花」，不用重传表格</span>' +
         '</div>' +
         '<div class="pp-card-row">' +

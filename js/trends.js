@@ -435,13 +435,21 @@
       trends = await SB.listTrends();
       const active = await SB.listActiveCats().catch(() => []);
       const activeArr = (active || []).map(c => (typeof c === "string" ? c : (c && c.name) || ""));
-      const used = [...new Set(trends.map(t => t.category || "").filter(Boolean))];
+      const used = [...new Set([].concat.apply([], trends.map(trendCats)))];
       shownCats = activeArr.filter(c => used.includes(c) && catCatVisible("trend", c));
       renderCatMenu();
       renderList();
     } catch (e) {
       toast("加载趋势失败，请检查网络", false);
     }
+  }
+
+  /* 20261129U：一条趋势文件可以挂多个类目（库里 category 存成「卫衣,套装」）。
+     这里统一拆成数组，兼容历史单值、以及人工在库里用中文逗号/顿号分隔的写法。 */
+  function trendCats(t) {
+    const raw = (t && t.category) || "";
+    return String(raw).split(/[,，、]/).map(x => x.trim()).filter(Boolean)
+      .filter((x, i, a) => a.indexOf(x) === i);
   }
 
   // 某专区某类目是否前台可见（未配置默认可见）
@@ -494,11 +502,16 @@
   }
 
   function renderList() {
-    const list = trends.filter(t =>
-      catCatVisible("trend", t.category) &&
-      (curTag === "全部" || t.tag === curTag) &&
-      (curCat === "全部" || !curCat || t.category === curCat)
-    );
+    const list = trends.filter(t => {
+      const cats = trendCats(t);
+      /* 多类目：只要其中有一个类目前台可见就展示（全被隐藏才算隐藏）；
+         未挂类目的老数据不受类目隐藏影响。 */
+      const visOk = !cats.length || cats.some(c => catCatVisible("trend", c));
+      if (!visOk) return false;
+      if (curTag !== "全部" && t.tag !== curTag) return false;
+      if (curCat && curCat !== "全部" && cats.indexOf(curCat) < 0) return false;
+      return true;
+    });
     const box = $("#trend-list");
     if (!box) return;
     box.innerHTML = "";
@@ -527,7 +540,7 @@
       const meta = document.createElement("div");
       meta.className = "trend-card-meta";
       meta.innerHTML = '<span class="trend-tag">' + escapeHtml(t.tag || "") + '</span>' +
-        (t.category ? '<span class="trend-tag trend-cat">' + escapeHtml(t.category) + '</span>' : '');
+        trendCats(t).map(c => '<span class="trend-tag trend-cat">' + escapeHtml(c) + '</span>').join("");
       body.appendChild(title);
       if (t.description) {
         const d = document.createElement("div");

@@ -77,7 +77,7 @@ console.log("七、后台版本徽标（一眼看出跑的是哪版 js）");
 const AH = read("admin.html");
 const AE = read("js/admin-event.js");
 ok(/id="ev-build"/.test(AH), "admin.html 有 ev-build 徽标位");
-ok(/const BUILD = "20261129T"/.test(AE), "admin-event.js 定义 BUILD");
+ok(/const BUILD = "20261129V"/.test(AE), "admin-event.js 定义 BUILD");
 ok(/_vb\.textContent = "v" \+ BUILD/.test(AE), "徽标由 js 写入（HTML 留空 → 跑旧 js 时徽标是空的）");
 ok(/一条都没写进库/.test(AE), "全部失败时给整句提示，不再拼「写入「」类目」");
 
