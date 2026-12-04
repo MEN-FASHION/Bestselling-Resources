@@ -7,7 +7,7 @@
  *      图片全部以 base64 内嵌在这个文件里，双击就开，微信/邮件直接发出去，
  *      对方不需要任何图片文件夹，也不会出现「图片全部裂开」。
  *
- *   ①-b 网页 + 图片分包（.zip，20261129X 新增）
+ *   ①-b 网页 + 图片分包（.zip，20261129Y 新增）
  *      同一套页面，但图片不内嵌：zip 里是「index.html + images/img_001.jpg…」。
  *      适合「网页要给出去、图片还要单独拿去用」的场景。取图/排版与 ① 完全同一段代码，
  *      只在 src 写什么上分叉，不会出现两套版式。导出坞的下拉里二选一，选择会被记住。
@@ -50,7 +50,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261129X";
+  var BUILD = "20261129Y";
 
   var LABELS = {
     rank: "趋势上升榜",
@@ -81,7 +81,7 @@
     busy: false,
     board: false,     // 当前页面是否为「多列并排看板」（渠道对比等）
     withRep: true,    // 导出是否带上「对比的列」（逐列画像 / 横向对照表 / 结论）
-    packMode: false,  // 20261129X：false=图片内嵌单文件；true=网页+图片分离的压缩包
+    packMode: false,  // 20261129Y：false=图片内嵌单文件；true=网页+图片分离的压缩包
     textless: false,  // 导出物是否去掉所有文字（boot 时按专区设定：只有榜单/上新节奏保留文字）
     dock: null,
     htmlBtn: null,
@@ -161,7 +161,7 @@
     b2.title = "导出高清海报图（宽 2480px，内容过长自动分页）";
 
     d.appendChild(tip);
-    /* 20261129X：导出形态二选一
+    /* 20261129Y：导出形态二选一
        内嵌单文件 —— 一个 html 搞定，发给别人双击就开（默认，行为与以前完全一样）
        网页+图片分包 —— 打成 zip，解压后 index.html 与 images/ 并列，图片能单独拿去用 */
     var modeWrap = document.createElement("label");
@@ -226,7 +226,7 @@
     if (b1) b1.textContent = (on && which === "html") ? "◌ 生成中…" : "⤓ 单页网页";
     if (b2) b2.textContent = (on && which === "poster") ? "◌ 绘制中…" : "⛶ 高清海报";
   }
-  /* 20261129X：导出形态记在浏览器里，下次进来还是上次选的那种 */
+  /* 20261129Y：导出形态记在浏览器里，下次进来还是上次选的那种 */
   var PACK_KEY = "vx_pack_mode";
   function readPackOpt() {
     try {
@@ -506,7 +506,7 @@
   }
 
   /* ============================================================
-   * 20261129X · 两种成品形态
+   * 20261129Y · 两种成品形态
    *   ① 内嵌：图片转 base64 塞进 HTML，一个文件拿走（原有行为，默认）
    *   ② 分包：HTML 里只写 images/img_001.jpg 这样的相对路径，
    *           图片单独放 images/ 目录，整体打成一个 zip；
@@ -1111,7 +1111,7 @@
     }).join("");
 
     var note = "";
-    /* 20261129X：分包模式的提醒 —— 图片在 images/ 里，别只把 html 发出去 */
+    /* 20261129Y：分包模式的提醒 —— 图片在 images/ 里，别只把 html 发出去 */
     if (pack) {
       note += '<div class="vx-note vx-note-ok">本页是「网页 + 图片分离」版：' +
         "图片都在同一文件夹的 <b>images/</b> 里（共 " + pack.files.length + " 张）。" +
@@ -1759,7 +1759,7 @@
   }
 
   function finishHtml(html, ctx, stat) {
-    /* 20261129X：选了「网页+图片分包」就走 zip，其余完全不变 */
+    /* 20261129Y：选了「网页+图片分包」就走 zip，其余完全不变 */
     if (pack) return finishZip(html, ctx, stat);
 
     var blob = new Blob([html], { type: "text/html;charset=utf-8" });

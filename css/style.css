@@ -7547,7 +7547,7 @@ html, body{
   white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
 }
 .vx-tip:empty { display: none; }
-/* 20261129X：「导出为」下拉（内嵌单文件 / 网页+图片分包 zip） */
+/* 20261129Y：「导出为」下拉（内嵌单文件 / 网页+图片分包 zip） */
 .vx-opt-mode { padding: 6px 10px 6px 12px; gap: 8px; }
 .vx-opt-mode select {
   font: inherit; font-size: 12.5px; line-height: 1.5;

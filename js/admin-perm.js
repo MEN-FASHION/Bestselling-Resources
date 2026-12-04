@@ -59,6 +59,10 @@ function syncPermZones() {
 // 否则超管勾了却在前台找不到按钮，又是一次「后台配了、前台不生效」。
 const PERM_EXPORT_ZONES = [
   { key: "rank", label: "趋势上升榜" },
+  /* 20261129Y：营销节点榜（event.html）早已接入导出（view-export.js 的 LABELS /
+     TEXT_KEEP_ZONES 里都有 event，页面也调了 VX.boot("event")），唯独这张勾选清单
+     漏登记 —— 结果超管在后台找不到这个专区，前台永远不给按钮。补上即可。 */
+  { key: "event", label: "营销节点榜" },
   { key: "rhythm", label: "上新节奏" },
   { key: "pinterest", label: "P 专区" },
   { key: "shein", label: "S 专区" },
