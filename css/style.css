@@ -20,12 +20,12 @@
      改这一行 = 改所有专区，包括趋势专区、SHEIN、Pinterest、渠道对比、上新节奏、
      视觉专区、我的收藏、品牌动向、营销日历和后台图墙。 */
   --img-ratio: 3 / 4;
-  /* 20261129V · 趋势专区封面单独一套比例（例外，且必须显式声明）
-     趋势文件是「报告封面」，横版居多，不能套 3:4 竖版裁切框（会被上下裁掉标题）。
-     auto = 跟着原图比例走；没有封面时的 PDF 占位用横版 16:10。
-     只有趋势专区读这两个变量，其它专区仍然只用 --img-ratio。 */
-  --trend-cover-ratio: auto;
-  --trend-cover-ratio-pdf: 16 / 10;
+  /* 20261129W · 趋势专区封面：固定 4:3
+     趋势文件是「报告封面」，横版居多，套 3:4 竖版框会被上下裁掉标题。
+     这里改成固定 4:3 的框，且图片用 contain 完整放进框里 —— 无论卡片被放大
+     还是缩小（图幅小/中/大、窗口宽窄），框永远是 4:3，图片永远不裁不拉伸。
+     只有趋势专区读这个变量，其它专区仍然只用 --img-ratio。 */
+  --trend-cover-ratio: 4 / 3;
   /* 20261114C · 图墙「每行展示多少张」唯一来源
      口径与【趋势上升榜】完全一致：每行张数 = 列宽 ÷ 目标卡宽（130px）。
      因此**对比列越少（每列越宽），每行自动摆得越多**；列越多、每行越少，图不被压小。
@@ -7547,10 +7547,21 @@ html, body{
   white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
 }
 .vx-tip:empty { display: none; }
+/* 20261129X：「导出为」下拉（内嵌单文件 / 网页+图片分包 zip） */
+.vx-opt-mode { padding: 6px 10px 6px 12px; gap: 8px; }
+.vx-opt-mode select {
+  font: inherit; font-size: 12.5px; line-height: 1.5;
+  color: #e6eefc; background: rgba(12, 17, 24, .92);
+  border: 1px solid #2b364a; border-radius: 8px;
+  padding: 3px 6px; cursor: pointer; outline: none;
+}
+.vx-opt-mode select:hover { border-color: #4a6a9c; }
+.vx-opt-mode select:focus { border-color: #5d7fb5; box-shadow: 0 0 0 2px rgba(93,127,181,.22); }
 @media (max-width: 640px) {
   .vx-dock { right: 10px; bottom: 12px; }
   .vx-btn { padding: 8px 13px; font-size: 12.5px; }
   .vx-opt { padding: 6px 10px; font-size: 12px; }
+  .vx-opt-mode select { font-size: 12px; padding: 2px 4px; }
   .vx-tip { display: none; }
 }
 
@@ -8266,47 +8277,60 @@ body.pf-modal-open { overflow: hidden; }
 .cat-chip .cc-x:hover { background: #d8e6ff; }
 .cat-picker-actions { margin-top: 8px; }
 
-/* ============ 20261129V · 趋势专区封面：按原图比例显示，不再被裁成竖版 ============
-   事故：.trend-card-cover 直接沿用了全局 --img-ratio（3/4 竖版），封面又是
-   object-fit: cover，于是横版报告封面被上下裁掉，标题只剩半行；
-   切「小/中/大」只是把这个竖版裁切框等比缩小，所以越切越看不见。
-   现在：封面高度跟着图走（宽度占满卡片、高度 auto），设一个上下限防止过高；
-   object-fit: contain 保证任何比例都完整显示、不裁切、不拉伸。
-   只有 PDF 占位（没有封面）才用固定横版比例，避免显示成一条窄缝。 */
-/* 做法：不在封面容器上另写 aspect-ratio（全站只有 --img-ratio 一个来源），
-   而是在卡片作用域内把 --img-ratio 指向趋势封面专用的 auto，
-   这样旧规则 `aspect-ratio: var(--img-ratio)` 自然解析成「跟随原图」。 */
+/* ============ 20261129W · 趋势专区封面：固定 4:3，缩放不改比例 ============
+   事故回顾：原先直接用全局 --img-ratio（3:4 竖版）+ object-fit: cover，
+   横版报告封面被上下裁掉，标题只剩半行；切「小/中/大」只是把裁切框等比缩小。
+   现在：封面框固定 4:3（高度由宽度算出，不给 max-height —— 一给就会破坏比例），
+   图片 object-fit: contain 完整放进框里，四周留白；无论缩到多小/放到多大都是 4:3。
+   做法：不在封面容器上另写 aspect-ratio（全站只有 --img-ratio 一个来源），
+   而是在卡片作用域内把 --img-ratio 指向趋势封面专用的 4:3。 */
 .trend-card.tc-grid { --img-ratio: var(--trend-cover-ratio); }
-.trend-card.tc-grid .trend-card-cover {
-  min-height: 96px;
-  max-height: 300px;
+.trend-card.tc-grid .trend-card-cover,
+.trend-card.tc-grid .trend-card-cover:not(.img) {
+  width: 100%;
+  min-height: 0; max-height: none;
   padding: 0;
 }
 .trend-card.tc-grid .trend-card-cover.img {
   display: flex; align-items: center; justify-content: center;
 }
 .trend-card.tc-grid .trend-card-cover img {
-  position: static; inset: auto;
-  width: 100%; height: auto; max-height: 300px;
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
   object-fit: contain; object-position: center;
 }
-.trend-card.tc-grid .trend-card-cover:not(.img) {
-  --img-ratio: var(--trend-cover-ratio-pdf);
-  min-height: 0;
-}
 
-/* 图幅档位下的同步缩放：小档卡片窄，文字不跟着缩会把卡片顶爆、按钮跑出可视区 */
-body.front[data-img-size="s"] .trend-card.tc-grid .trend-card-cover { min-height: 52px; max-height: 120px; }
-body.front[data-img-size="s"] .trend-card.tc-grid .trend-card-cover img { max-height: 120px; }
-body.front[data-img-size="s"] .trend-card.tc-grid .trend-card-body { padding: 8px 8px 6px; }
-body.front[data-img-size="s"] .trend-card.tc-grid .trend-card-title { font-size: 11.5px; line-height: 1.35; min-height: 0; }
+/* 卡片等高：封面固定 4:3 之后，右半边（标题/简介/标签/按钮）也要占同样的高度，
+   否则一条有简介、一条没简介，整行就会高高低低。
+   做法：卡片撑满行高 → 内容区 flex 纵向 → 各段给最小高度占位 → 按钮 margin-top:auto 永远贴底。 */
+.trend-grid { align-items: stretch; }
+.trend-card.tc-grid { height: 100%; }
+.trend-card.tc-grid .trend-card-body {
+  display: flex; flex-direction: column;
+  min-height: 120px;                    /* 标题 2 行 + 简介 2 行 + 标签 1 行 的最小高度 */
+}
+/* 标题固定 2 行高、简介固定 2 行高：有简介和没简介的卡片高度完全一致 */
+.trend-card.tc-grid .trend-card-title { height: 42px; min-height: 42px; }  /* 15px × 1.4 × 2 行 */
+.trend-card.tc-grid .trend-card-desc { height: 36px; }                   /* 12px × 1.5 × 2 行 */
+.trend-card.tc-grid .trend-card-meta {
+  min-height: 22px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+}
+.trend-card.tc-grid .trend-open { margin-top: auto; }
+
+/* 图幅档位只缩「文字」，不动封面比例（小档卡片窄，文字不缩会把按钮挤出卡片） */
+body.front[data-img-size="s"] .trend-card.tc-grid .trend-card-body { padding: 7px 7px 6px; min-height: 78px; }
+body.front[data-img-size="s"] .trend-card.tc-grid .trend-card-title {
+  font-size: 11px; line-height: 1.3; height: 30px; min-height: 30px;   /* 11px × 1.3 × 2 行，保证同档卡片齐平 */
+  -webkit-line-clamp: 2; line-clamp: 2;
+}
 body.front[data-img-size="s"] .trend-card-desc { display: none; }
-body.front[data-img-size="s"] .trend-tag { font-size: 10px; padding: 1px 5px; }
+body.front[data-img-size="s"] .trend-tag { font-size: 9.5px; padding: 0 4px; }
 body.front[data-img-size="s"] .trend-card.tc-grid .trend-open {
-  margin: 0 8px 8px; width: calc(100% - 16px); font-size: 11px; padding: 3px 4px;
+  margin: auto 7px 7px; width: calc(100% - 14px); font-size: 10.5px; padding: 2px 4px;
 }
-body.front[data-img-size="m"] .trend-card.tc-grid .trend-card-cover { min-height: 84px; max-height: 220px; }
-body.front[data-img-size="m"] .trend-card.tc-grid .trend-card-cover img { max-height: 220px; }
 
-/* 后台「已上传趋势文件」左侧小封面同理：96px 宽的竖版框会把横版封面裁掉两边 */
-.trend-cov { background-size: contain; background-repeat: no-repeat; background-position: center; }
+/* 后台「已上传趋势文件」左侧小封面：同样是 4:3，横版封面完整显示不被裁两边 */
+.trend-cov {
+  --img-ratio: var(--trend-cover-ratio);
+  background-size: contain; background-repeat: no-repeat; background-position: center;
+}

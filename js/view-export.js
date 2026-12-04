@@ -7,6 +7,11 @@
  *      图片全部以 base64 内嵌在这个文件里，双击就开，微信/邮件直接发出去，
  *      对方不需要任何图片文件夹，也不会出现「图片全部裂开」。
  *
+ *   ①-b 网页 + 图片分包（.zip，20261129X 新增）
+ *      同一套页面，但图片不内嵌：zip 里是「index.html + images/img_001.jpg…」。
+ *      适合「网页要给出去、图片还要单独拿去用」的场景。取图/排版与 ① 完全同一段代码，
+ *      只在 src 写什么上分叉，不会出现两套版式。导出坞的下拉里二选一，选择会被记住。
+ *
  *   ② 高清海报（.jpg）
  *      把当前页面看到的图按网格排成一张海报，2 倍分辨率（宽 2480px）。
  *      内容太长时按高度自动分页，依次生成 海报_1、海报_2……不会糊成一条。
@@ -45,7 +50,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261129V";
+  var BUILD = "20261129X";
 
   var LABELS = {
     rank: "趋势上升榜",
@@ -76,6 +81,7 @@
     busy: false,
     board: false,     // 当前页面是否为「多列并排看板」（渠道对比等）
     withRep: true,    // 导出是否带上「对比的列」（逐列画像 / 横向对照表 / 结论）
+    packMode: false,  // 20261129X：false=图片内嵌单文件；true=网页+图片分离的压缩包
     textless: false,  // 导出物是否去掉所有文字（boot 时按专区设定：只有榜单/上新节奏保留文字）
     dock: null,
     htmlBtn: null,
@@ -155,6 +161,31 @@
     b2.title = "导出高清海报图（宽 2480px，内容过长自动分页）";
 
     d.appendChild(tip);
+    /* 20261129X：导出形态二选一
+       内嵌单文件 —— 一个 html 搞定，发给别人双击就开（默认，行为与以前完全一样）
+       网页+图片分包 —— 打成 zip，解压后 index.html 与 images/ 并列，图片能单独拿去用 */
+    var modeWrap = document.createElement("label");
+    modeWrap.className = "vx-opt vx-opt-mode";
+    modeWrap.title = "内嵌单文件：一个 HTML 带走全部图片。\n网页+图片分包：zip 解压后是 index.html + images 文件夹，图片可以单独取用。";
+    var modeSel = document.createElement("select");
+    modeSel.id = "vx-opt-pack";
+    [["single", "内嵌单文件"], ["zip", "网页+图片分包(zip)"]].forEach(function (o) {
+      var op = document.createElement("option");
+      op.value = o[0];
+      op.textContent = o[1];
+      modeSel.appendChild(op);
+    });
+    state.packMode = readPackOpt();
+    modeSel.value = state.packMode ? "zip" : "single";
+    var modeTxt = document.createElement("span");
+    modeTxt.textContent = "导出为";
+    modeWrap.appendChild(modeTxt);
+    modeWrap.appendChild(modeSel);
+    modeSel.onchange = function () {
+      state.packMode = modeSel.value === "zip";
+      writePackOpt(state.packMode);
+    };
+    d.appendChild(modeWrap);
     /* 「对比的列」要不要带走：默认带走（页面上有的对照表/结论，导出也要有）；
        只想要图片时取消勾选，导出的就只剩图片列。 */
     var lab = document.createElement("label");
@@ -195,6 +226,20 @@
     if (b1) b1.textContent = (on && which === "html") ? "◌ 生成中…" : "⤓ 单页网页";
     if (b2) b2.textContent = (on && which === "poster") ? "◌ 绘制中…" : "⛶ 高清海报";
   }
+  /* 20261129X：导出形态记在浏览器里，下次进来还是上次选的那种 */
+  var PACK_KEY = "vx_pack_mode";
+  function readPackOpt() {
+    try {
+      if (typeof localStorage === "undefined" || !localStorage) return false;
+      return localStorage.getItem(PACK_KEY) === "zip";
+    } catch (e) { return false; }
+  }
+  function writePackOpt(v) {
+    try {
+      if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(PACK_KEY, v ? "zip" : "single");
+    } catch (e) {}
+  }
+
   function setTip(t) { if (state.tip) state.tip.textContent = t || ""; }
 
   /* ============================================================
@@ -460,6 +505,143 @@
     }
   }
 
+  /* ============================================================
+   * 20261129X · 两种成品形态
+   *   ① 内嵌：图片转 base64 塞进 HTML，一个文件拿走（原有行为，默认）
+   *   ② 分包：HTML 里只写 images/img_001.jpg 这样的相对路径，
+   *           图片单独放 images/ 目录，整体打成一个 zip；
+   *           解压后双击 index.html 就是同一个页面，图片文件可以单独拿去用。
+   * 两者取图、排版、样式完全同一条链路，只在「src 写什么」这一步分叉，
+   * 所以不存在「分包版和页面不一样」的第二种排版实现。
+   * ============================================================ */
+  var pack = null;          // { names:{url:path}, files:[{name,data}], seq:0 }
+
+  function packStart() {
+    pack = { names: {}, files: [], seq: 0 };
+    return pack;
+  }
+  function packStop() { pack = null; }
+
+  /* 一张抓到的图 → 网页里 src 该写什么 */
+  function srcFor(url, dataUrl) {
+    if (!pack) return dataUrl;
+    if (pack.names[url]) return pack.names[url];
+    var n = ++pack.seq;
+    var name = "images/img_" + ("000" + n).slice(-3) + ".jpg";
+    pack.names[url] = name;
+    pack.files.push({ name: name, data: dataUrlBytes(dataUrl) });
+    return name;
+  }
+
+  function dataUrlBytes(d) {
+    try {
+      var b64 = String(d).split(",")[1] || "";
+      var bin = (typeof atob === "function") ? atob(b64) : "";
+      var out = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch (e) {
+      return new Uint8Array(0);
+    }
+  }
+
+  /* ---------- 极简 ZIP（仅 store，不压缩）----------
+     只为「HTML + 图片」这种已经压过（JPEG）的内容服务：再压也省不了多少，
+     所以用 store 模式，代码短、浏览器里跑得快、不会引入第三方库。 */
+  var CRC_TABLE = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(buf) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function utf8(str) {
+    if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(str);
+    var out = [], i, c;
+    for (i = 0; i < str.length; i++) {
+      c = str.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+      else out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return new Uint8Array(out);
+  }
+  function zipStore(entries) {
+    var parts = [], central = [], offset = 0;
+    var now = new Date();
+    var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+    var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+
+    entries.forEach(function (e) {
+      var nameBytes = utf8(e.name);
+      var data = e.data || new Uint8Array(0);
+      var crc = crc32(data);
+
+      var lh = new Uint8Array(30 + nameBytes.length);
+      var dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(4, 20, true);          // version needed
+      dv.setUint16(6, 0x0800, true);      // UTF-8 文件名
+      dv.setUint16(8, 0, true);           // store
+      dv.setUint16(10, dosTime, true);
+      dv.setUint16(12, dosDate, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, data.length, true);
+      dv.setUint32(22, data.length, true);
+      dv.setUint16(26, nameBytes.length, true);
+      dv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+
+      parts.push(lh, data);
+
+      var cd = new Uint8Array(46 + nameBytes.length);
+      var cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      cd.set(nameBytes, 46);
+      central.push(cd);
+
+      offset += lh.length + data.length;
+    });
+
+    var cdSize = 0;
+    central.forEach(function (c) { cdSize += c.length; });
+    var eocd = new Uint8Array(22);
+    var ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob(parts.concat(central, [eocd]), { type: "application/zip" });
+  }
+
   function loadImage(src) {
     return new Promise(function (resolve) {
       if (typeof Image === "undefined") return resolve(null);
@@ -500,7 +682,7 @@
       });
       secs.forEach(function (s) {
         s.cards.forEach(function (c) {
-          if (map[c.url]) c.data = map[c.url];
+          if (map[c.url]) c.data = srcFor(c.url, map[c.url]);
         });
       });
       return { ok: okCount, failed: uniq.length - okCount, total: uniq.length };
@@ -869,8 +1051,9 @@
         var u = trim(im.getAttribute("src") || im.getAttribute("data-src") || "");
         var d = u ? map[u] : "";
         if (d) {
-          im.setAttribute("src", d);
-          im.setAttribute("data-full", d);
+          var src = srcFor(u, d);
+          im.setAttribute("src", src);
+          im.setAttribute("data-full", src);
         } else {
           im.setAttribute("data-miss", "1");
           /* 20261115G：内嵌失败会退回「原地址」。地址里可能带着站内登录令牌，
@@ -894,6 +1077,8 @@
       ".vx-hd h1{margin:0;font-size:17px;line-height:1.4;color:var(--txt,#1b1b1b)}",
       ".vx-hd .sub{margin-top:5px;color:var(--sub,#8b8b8b);font-size:12px;line-height:1.7;display:flex;flex-wrap:wrap;gap:2px 12px}",
       ".vx-note{margin:10px 18px 0;padding:9px 12px;border:1px solid #6b4a1f;background:#241a0c;color:#e7c17a;border-radius:8px;font-size:12.5px;line-height:1.6}",
+      ".vx-note-ok{border-color:#2f5a3a;background:#0f2417;color:#a9e0bd}",
+      ".vx-note b{color:inherit}",
       ".vx-wrap{padding:10px 16px 28px;overflow-x:auto}",
       /* 页面靠脚本按窗口宽度算列，导出的这份必须在任何窗口下都保持「同样的几列并排」：
          否则在窄窗口/手机上会命中样式表里的窄屏断点，几列被压成一列竖排 ——
@@ -925,9 +1110,17 @@
       return "<span>" + esc(x) + "</span>";
     }).join("");
 
-    var note = stat.failed
+    var note = "";
+    /* 20261129X：分包模式的提醒 —— 图片在 images/ 里，别只把 html 发出去 */
+    if (pack) {
+      note += '<div class="vx-note vx-note-ok">本页是「网页 + 图片分离」版：' +
+        "图片都在同一文件夹的 <b>images/</b> 里（共 " + pack.files.length + " 张）。" +
+        "请把 <b>index.html</b> 和 <b>images</b> 文件夹一起拷走／一起发出去，单独发 html 会看不到图。</div>";
+    }
+    note += stat.failed
       ? '<div class="vx-note">有 ' + stat.failed + " 张图没能抓取（对方站点不允许跨域取图），" +
-        "这几张保留原地址、需要联网才能看到；其余 " + stat.ok + " 张已内嵌在本文件里。</div>"
+        "这几张保留原地址、需要联网才能看到；其余 " + stat.ok + " 张已" +
+        (pack ? "放进 images 文件夹" : "内嵌在本文件里") + "。</div>"
       : "";
 
     var script = [
@@ -1566,6 +1759,9 @@
   }
 
   function finishHtml(html, ctx, stat) {
+    /* 20261129X：选了「网页+图片分包」就走 zip，其余完全不变 */
+    if (pack) return finishZip(html, ctx, stat);
+
     var blob = new Blob([html], { type: "text/html;charset=utf-8" });
     saveBlob(blob, ctx.baseName + ".html");
 
@@ -1580,10 +1776,45 @@
     return state._last;
   }
 
+  /* 分包成品：一个同名文件夹，里面是 index.html + images/ */
+  function finishZip(html, ctx, stat) {
+    var folder = ctx.baseName;
+    var entries = [{ name: folder + "/index.html", data: utf8(html) }];
+    pack.files.forEach(function (f) {
+      entries.push({ name: folder + "/" + f.name, data: f.data });
+    });
+    var blob;
+    try {
+      blob = zipStore(entries);
+    } catch (e) {
+      packStop();
+      setBusy(false); setTip("");
+      toast("打包失败：" + ((e && e.message) || "浏览器不支持"), false);
+      return null;
+    }
+    var imgs = pack.files.length;
+    var size = blob.size;
+    saveBlob(blob, folder + ".zip");
+    packStop();
+
+    var mb = size / 1048576;
+    var sizeTxt = mb >= 1 ? mb.toFixed(1) + "MB" : Math.max(1, Math.round(size / 1024)) + "KB";
+    setBusy(false);
+    setTip("");
+    toast(stat.failed
+      ? "已打包 " + sizeTxt + "（网页 + " + imgs + " 张图，另有 " + stat.failed + " 张未能抓取）"
+      : "已打包 " + sizeTxt + "（网页 + " + imgs + " 张图，解压后双击 index.html）", stat.failed ? undefined : true);
+    state._last = { kind: "zip", ok: stat.ok, failed: stat.failed, name: folder + ".zip", size: size, imgs: imgs };
+    return state._last;
+  }
+
   /* ---------- ① 单页网页 ---------- */
   function runHtml() {
     var secs = ready();
     if (!secs) return Promise.resolve();
+
+    packStop();
+    if (state.packMode) packStart();
 
     var snap = domSnapshot();
 
@@ -1611,6 +1842,7 @@
           return finishHtml(fb, ctx, stat);
         });
       }).catch(function (e) {
+        packStop();
         setBusy(false); setTip("");
         toast("导出失败：" + ((e && e.message) || "未知原因"), false);
       });
@@ -1629,6 +1861,7 @@
       });
       return finishHtml(html, ctx, stat);
     }).catch(function (e) {
+      packStop();
       setBusy(false); setTip("");
       toast("导出失败：" + ((e && e.message) || "未知原因"), false);
     });
