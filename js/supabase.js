@@ -809,7 +809,7 @@ const SB = (() => {
       const { error } = await client.from("categories").insert({ name: n });
       if (error) throw new Error(error.message === "duplicate key value violates unique constraint \"categories_name_key\"" || (error.code === "23505") ? "该类目已存在" : (error.message || "新增失败"));
     },
-    /* ============ 尺码专属类目池（20261204B） ============
+    /* ============ 尺码专属类目池（20261204D） ============
        需求：大码的类目要能单独维护——默认是空的，后面需要哪个就加哪个，
              加进去的只出现在大码，跟标码那套彻底分开。
        实现：小表 rank_size_cats(size_type, name)，标码继续用 categories 字典。

@@ -46,6 +46,16 @@
 标码那套类目一个字都没改；前台大码的类目菜单仍按数据聚合（有大码数据才出现）。
 自检：`node tests/t_event_size_split.mjs`（56 项）。
 
+缺尺码列时大码当空集（20261204D 修复）：统一判定 `sizeColumnReady()` / `_sizeBlocked(sizeType, kind)`
+（`js/event-data.js`）。大码 + 列不存在 → 读取返回空集、写操作报错拒停；前台启动时探一次并存进 `SIZECOLS`，
+`eventFacets("event","plus")` 与 `rankItemFacets(..., SIZETYPE)` 都按尺码取，大码空态提示会区分「缺补丁」与「暂无数据」。
+自检：`node tests/t_event_size_split.mjs`（73 项，第七节专守该场景）。
+
+往期补标的尺码筛选（20261204D）：同一文件 `js/print-past.js`，节点榜那块筛选行加了
+`select.pp-size`（标码 / 大码 / 标码+大码），换尺码清空旧类目并 `eventFacets(ptype, size)` 重拉，
+读取时把 `sizeType` 传给 `listEventItems`；其它两个专区不显示该下拉。
+自检：`node tests/t_event_size_split.mjs`（85 项，第八节）。
+
 ## 二、样式（1 个）
 
 | 文件 | 说明 |

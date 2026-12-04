@@ -1,4 +1,4 @@
-/* 标码 / 大码（20261204B）
+/* 标码 / 大码（20261204D）
    诉求：营销节点榜类目菜单上方加两个并行按钮「标码 / 大码」——
         历史与以后没标注的数据默认标码，标注成大码的只在大码里出现，切换按钮就换内容。
    这份自检守的是：
@@ -65,7 +65,7 @@ const CSS = read("css/style.css");
 ok(/\.size-seg button\.active/.test(CSS), "选中态高亮");
 ok(/\.size-seg-note/.test(CSS), "说明文案样式");
 
-/* 20261204B：大码类目独立 ----------------------------------------------------
+/* 20261204D：大码类目独立 ----------------------------------------------------
    诉求：大码的类目选择单独一套 —— 默认是空的，后期按需要自己加，
          加进去的只出现在大码，跟标码区分开（标码那套一个字都不动）。 */
 console.log("六、大码类目独立一套");
@@ -97,6 +97,49 @@ ok(/await SB\.addCategory\(v\)/.test(AE), "标码「自定义添加」仍走前�
 ok(/id="ev-cat-hint"/.test(AH), "类目下面有口径说明位（为什么大码只有几个）");
 ok(/name="ev-size"/.test(AH) && AH.indexOf('name="ev-size"') < AH.indexOf('id="ev-cat"'), "尺码单选排在类目之前（先定尺码再看类目）");
 ok(/大码的类目是单独一套/.test(EJ), "前台大码空数据提示里说明了类目怎么加");
+
+/* 20261204D：事故回归 —— 没跑补丁时「大码」显示了标码内容 -------------------
+   现象：一条大码数据都没传，点开大码却看到和标码一模一样的类目 + 400 张图。
+   根因：尺码列不存在时，各处的尺码条件被"退化成不过滤"——
+         大码页因此把标码的数据整份读了出来；
+         更危险的是覆盖清空 / 撤销也按未过滤条件执行，会把标码数据一起删掉。
+   口径（本版锁定）：尺码列不存在时，大码一律当空集 / 拒绝写入；标码不受影响。 */
+console.log("七、缺尺码列时大码必须是空集（不能显示标码内容）");
+ok(/async sizeColumnReady\(\)/.test(EV), "数据层提供尺码列就绪探测");
+ok(/async _sizeBlocked\(sizeType, kind\)/.test(EV), "有统一的「大码不可用」判定");
+ok(/_sizeBlocked\(_sizeType, "item"\)\) return \[\]/.test(EV), "条目读取：大码缺列 → 直接返回空集");
+ok(/szWant === "plus" && !szOk\) return out/.test(EV), "筛选项（批次）：大码缺列 → 空集");
+ok(/async rankItemFacets\(src, periodType, sizeType\)/.test(EV), "条目筛选项兜底也支持尺码参数");
+ok(/szWant === "plus" && !szOk\) return \{ periods: \[\], categories: \[\], sites: \[\] \}/.test(EV), "条目筛选项兜底：大码缺列 → 空集");
+ok(/szWant === "plus" && !szOk\) return \[\]/.test(EV), "按类目查节点：大码缺列 → 空集");
+ok((EV.match(/_sizeBlocked\(/g) || []).length >= 6, "缺列拦截覆盖 6 处以上（读/计数/清空/查重/撤销/写批次）");
+ok(/_sizeBlocked\(szWant, "item"\)[\s\S]{0,200}无法区分标码\/大码/.test(EV), "清空旧数据遇大码缺列 → 报错拒绝（绝不误删标码）");
+ok(/if \(await this\._sizeBlocked\(\(b && b\.sizeType\) \|\| "", "batch"\)\)/.test(EV), "建批次：大码缺列 → 拒绝写入（不会静默存成标码）");
+ok(/if \(szWant && szOk\) bq = this\._sizeCond\(bq, szWant\)/.test(EV), "清空时台账也只删同一尺码");
+
+ok(/var SIZECOLS = \{ items: true, batches: true \}/.test(EJ), "前台记着尺码列是否就绪");
+ok(/SIZECOLS = await SBX_EV\.sizeColumnReady\(\)/.test(EJ), "启动时探一次");
+ok(/SIZECOLS\.batches === false\)\s*\n?\s*\? \{ sites: \[\], periods: \[\], categories: \[\], periodDates: \{\} \}/.test(EJ), "缺列时大码筛选项直接置空（不请求）");
+ok(/rankItemFacets\("event", "event", SIZETYPE\)/.test(EJ), "前台筛选项兜底按当前尺码取（这是「被标码补满」的另一处根因）");
+ok(/SIZECOLS\.items === false\)/.test(EJ) && /数据库还没执行尺码补丁/.test(EJ), "缺补丁时提示「执行补丁」，不是「图丢了」");
+ok(EJ.indexOf("SIZECOLS.plus") === -1, "没有残留的旧写法");
+
+/* 20261204D：往期补标（后台「印花补标 · 往期」）也要能按标码 / 大码筛 ----------
+   诉求：节点榜的往期补标里增加「标码 / 大码」筛选 —— 两套数据、两套类目都不能混着列。 */
+console.log("八、往期补标的尺码筛选");
+const PP = read("js/print-past.js");
+ok(/class="pp-size"/.test(PP), "往期补标卡片有尺码下拉");
+ok(/<option value="standard" selected>标码<\/option>/.test(PP), "默认标码");
+ok(/<option value="plus">大码<\/option>/.test(PP), "可选大码");
+ok(/<option value="">标码 \+ 大码<\/option>/.test(PP), "可看两套合并");
+ok(/var sizeSel = \(z\.api === "SBX_EV"\)/.test(PP), "尺码下拉只出现在营销节点榜（其它专区原样）");
+ok(/size: "standard", busy: false/.test(PP), "状态里记着尺码，默认标码");
+ok(/ST\[key\]\.size = String\(szEl\.value \|\| "standard"\)/.test(PP), "切换尺码写回状态");
+ok(/ST\[key\]\.cat = "";[\s\S]{0,80}ST\[key\]\.period = "";[\s\S]{0,80}loadFacets\(key, el\)/.test(PP), "换尺码清空旧类目/节点并重拉清单（不拿标码类目查大码）");
+ok(/eventFacets\(z\.ptype, st\.size \|\| "standard"\)/.test(PP), "类目/节点清单按尺码取");
+ok(/sizeType: \(z\.api === "SBX_EV" && st\.size\) \? st\.size : undefined/.test(PP), "取图时按尺码过滤");
+ok(/sizeColumnReady\(\)/.test(PP) && /数据库还没执行尺码补丁/.test(PP), "大码缺列时提示执行补丁，不哄人说没图");
+ok(/大码下这个组合没有图/.test(PP), "大码读不到图时给出针对性说明（标码的图不算进大码）");
 
 console.log("\n标码/大码自检：通过 " + pass + " 项，失败 " + fail + " 项");
 process.exit(fail ? 1 : 0);

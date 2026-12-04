@@ -69,11 +69,13 @@
   var CAP_MAX = 288;         // 每列上限
 
   var FACETS = { sites: [], periods: [], categories: [] };
-  /* 20261204B：尺码类型 —— 左侧「标码 / 大码」两个并行按钮。
+  /* 20261204D：尺码类型 —— 左侧「标码 / 大码」两个并行按钮。
      standard = 标码（历史与未标注的数据都算标码）；plus = 大码。
      两套各自一份「节点 / 类目」筛选面（SIZEFACETS），站点清单全站共用一份。 */
   var SIZETYPE = "standard";
   var SIZEFACETS = { standard: null, plus: null };
+  /* 20261204D：尺码列是否已就绪（items/batches）。没执行补丁时大码只能"空 + 提示" */
+  var SIZECOLS = { items: true, batches: true };
   function sizeTypeLabel(v) { return (v === "plus") ? "大码" : "标码"; }
   /* 20261129P：节点的「原始写法」（归一成 W48 之前的样子）。
      库里的节点名可能是「节点名带日期」这种带尾巴的写法，查询时必须把它一起带上，
@@ -84,7 +86,7 @@
   /* 20261129Q：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些节点 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过节点时记下来，工具条上说明
-  var BUILD = "20261204B";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261204D";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -1022,7 +1024,7 @@
     CACHE = null; CAP = CAP_STEP;
   }
 
-  /* ---------------- 标码 / 大码（20261204B） ----------------
+  /* ---------------- 标码 / 大码（20261204D） ----------------
    * 需求：类目菜单上方加两个并行按钮，切换看「标码」还是「大码」的数据。
    *   历史数据与以后没标注的数据 → 默认标码；标注了大码的批次 → 只在大码里出现。
    *   点「标码」= 打开标码这套类目/节点；点「大码」= 打开大码这套。
@@ -1081,8 +1083,13 @@
     if (note) {
       var has = !!(SIZEFACETS.plus && (SIZEFACETS.plus.periods || []).length);
       if (SIZETYPE === "plus" && !has) {
-        /* 20261204B：大码类目是单独一套（默认空，按需添加），这里顺带说清楚怎么进数据 */
-        note.textContent = "还没有大码数据：到后台「营销节点榜」把「尺码类型」选成大码再导入即可（大码的类目是单独一套，需要哪个点「自定义添加」加一个，或让表格带「叶子类目」列）。";
+        if (SIZECOLS && SIZECOLS.items === false) {
+          /* 20261204D：数据库还没加尺码列 —— 大码不可能有数据，必须说清楚是"缺补丁"，不是"图丢了" */
+          note.textContent = "大码暂不可用：数据库还没执行尺码补丁（sql/patch_20261204A_size_type.sql），执行之前大码一律按空数据处理，不会显示标码的内容。";
+        } else {
+          /* 20261204D：大码类目是单独一套（默认空，按需添加），这里顺带说清楚怎么进数据 */
+          note.textContent = "还没有大码数据：到后台「营销节点榜」把「尺码类型」选成大码再导入即可（大码的类目是单独一套，需要哪个点「自定义添加」加一个，或让表格带「叶子类目」列）。";
+        }
         note.classList.remove("hidden");
       } else {
         note.textContent = "";
@@ -5356,15 +5363,21 @@
     }
 
     /* 节点榜只读 event_batches（与榜单台账完全分开）：节点名 + 节点日期都从这里来 */
-    /* 20261204B：链接参数 st=plus 可直达大码页签（后台「实时预览」用） */
+    /* 20261204D：链接参数 st=plus 可直达大码页签（后台「实时预览」用） */
     try {
       var _stq = new URLSearchParams(location.search).get("st");
       if (_stq === "plus" || _stq === "standard") SIZETYPE = _stq;
     } catch (e) { /* 无参数时忽略 */ }
-    /* 20261204B：标码 / 大码各取一套 facets（节点 + 类目 + 节点日期） */
+    /* 20261204D：先探一次尺码列是否已就绪 —— 没执行补丁时，大码页必须是"空 + 提示"，绝不能显示标码内容 */
+    try { SIZECOLS = await SBX_EV.sizeColumnReady(); } catch (e) { SIZECOLS = { items: true, batches: true }; }
+    /* 20261204D：标码 / 大码各取一套 facets（节点 + 类目 + 节点日期） */
     var _fStd = null, _fPlus = null;
     try { _fStd = await SBX_EV.eventFacets("event", "standard"); } catch (e) { _fStd = null; }
-    try { _fPlus = await SBX_EV.eventFacets("event", "plus"); } catch (e) { _fPlus = null; }
+    try {
+      _fPlus = (SIZECOLS && SIZECOLS.batches === false)
+        ? { sites: [], periods: [], categories: [], periodDates: {} }
+        : await SBX_EV.eventFacets("event", "plus");
+    } catch (e) { _fPlus = null; }
     if (!_fStd) {
       try { _fStd = await SBX_EV.eventFacets("event"); } catch (e) { _fStd = null; }
     }
@@ -5376,9 +5389,10 @@
     /* 20261122Z-2：批次表读不到、或批次里没存下维度时，筛选项会缺（常见是节点全空）
        → 整页空白。这时直接从条目表聚合一次（同一份数据，换个来源），缺什么补什么。 */
     if (!(FACETS.periods || []).length) {
+      /* 20261204D：这个兜底也必须带尺码，否则大码页会被标码的节点/类目"补满"——就是"大码显示标码内容"的根因之一 */
       try {
         var _fb = (typeof SBX_EV.rankItemFacets === "function")
-          ? await SBX_EV.rankItemFacets("event", "event") : null;
+          ? await SBX_EV.rankItemFacets("event", "event", SIZETYPE) : null;
         if (_fb) {
           if ((_fb.periods || []).length) FACETS.periods = _fb.periods;
           if (!(FACETS.sites || []).length && (_fb.sites || []).length) FACETS.sites = _fb.sites;
@@ -5435,7 +5449,7 @@
     }
     _defined.forEach(_pushSite);
     _dataSites.forEach(_pushSite);
-    /* 20261204B：另一套（标码/大码）里出现过的站点也列出来，
+    /* 20261204D：另一套（标码/大码）里出现过的站点也列出来，
        切页签时站点菜单不会因为「这一套没有该站点」而缩水 */
     [SIZEFACETS.standard, SIZEFACETS.plus].forEach(function (f) {
       ((f && f.sites) || []).forEach(_pushSite);

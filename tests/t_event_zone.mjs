@@ -84,9 +84,9 @@ ok(/趋势爆款/.test(EJ) && /潜力机会/.test(EJ), "另两档保持「趋势
 ok(!/周度激增/.test(EJ), "节点榜不出现「周度激增」字样");
 
 console.log("八、版本戳一致");
-ok(/var BUILD = "20261204B"/.test(EJ), "节点榜脚本版本号 20261204B");
+ok(/var BUILD = "20261204D"/.test(EJ), "节点榜脚本版本号 20261204D");
 ["event.html", "admin.html", "rank.html"].forEach((f) => {
-  ok(read(f).indexOf("?v=20261204B") >= 0, f + " 资源版本戳应为 20261204B");
+  ok(read(f).indexOf("?v=20261204D") >= 0, f + " 资源版本戳应为 20261204D");
 });
 
 console.log("\n营销节点榜自检：通过 " + pass + " 项，失败 " + fail + " 项");

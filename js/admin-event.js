@@ -21,11 +21,11 @@
   const SOURCE = "event";
   /* 20261129T：面板标题旁的版本徽标由这里写入 —— HTML 里留空，
      所以「徽标是空的」= 浏览器在用旧版 js（这是刚踩过的坑：包已更新，页面还是旧脚本）。 */
-  const BUILD = "20261204B";
+  const BUILD = "20261204D";
 
   let rankSites = [];     // [{id,name,sort_order}]
   let rankCats = [];      // 台账筛选 / 导出用的类目总清单（标码字典 + 大码池）
-  let evCatList = [];     // 导入下拉当前尺码那一套（20261204B：标码=字典，大码=大码池）
+  let evCatList = [];     // 导入下拉当前尺码那一套（20261204D：标码=字典，大码=大码池）
   let rankParsed = null;  // { rows:[], headers:[], missing:[] }
   let rankPeriods = [];   // 由上传记录聚合：[{label,type,rows,batches}]
   let rankGroups = [];    // 地区分组：[{name, members:[站点名…]}]（如「欧洲」= 英国/德国/法国…）
@@ -505,7 +505,7 @@
      以前下拉一重建（打开面板、改「类目管理」、导完一次）就把已选的类目丢掉，
      下一个值是「请选择类目…」或别的类目，导进去的类目和用户以为的不是同一个。
      现在：换过就记住；重建时即使它不在「类目管理」里，也补回一个选项，绝不静默丢。 */
-  /* 20261204B：类目下拉按尺码分家 ——
+  /* 20261204D：类目下拉按尺码分家 ——
      标码 = 原来的「类目字典」categories（一个字不改）；
      大码 = 大码专属类目池（默认空，需要哪个点「自定义添加」加一个，只在大码里出现）。
      记忆的类目也按尺码分别存，切换尺码不会把另一套的类目塞进来。 */
@@ -1180,7 +1180,7 @@
     }
 
     const mode = (document.querySelector('input[name="ev-mode"]:checked') || {}).value === "append" ? "append" : "replace";
-    /* 20261204B：这批数据属于「标码」还是「大码」——前台左侧两个按钮就是按它分家。
+    /* 20261204D：这批数据属于「标码」还是「大码」——前台左侧两个按钮就是按它分家。
        默认标码；历史数据都算标码，所以老表直接导入不受影响。 */
     const sizeType = (document.querySelector('input[name="ev-size"]:checked') || {}).value === "plus" ? "plus" : "standard";
     /* 20261113C：数据域固定为趋势上升榜（本面板只管自己）。
@@ -1518,7 +1518,7 @@
             periodLabel: g.period, category: g.category, sites: g.sites || [],
             /* 只清本次那个域的数据，别把另两个专区的同槽位数据一起清掉 */
             source: g.source || info.source || "",
-            /* 20261204B：同一槽位下「标码 / 大码」是两套数据，撤销只清本次这一套 */
+            /* 20261204D：同一槽位下「标码 / 大码」是两套数据，撤销只清本次这一套 */
             sizeType: g.sizeType || "",
           });
           removed += n;
@@ -1546,7 +1546,7 @@
     return String((b && b.site) || "").split(",").map(s => s.trim()).filter(Boolean);
   }
   function batchSlotKey(b) {
-    /* 20261204B：同一个「节点 · 类目 · 站点」下，标码和大码是两套数据，条数不能合并算 */
+    /* 20261204D：同一个「节点 · 类目 · 站点」下，标码和大码是两套数据，条数不能合并算 */
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
       batchSites(b).slice().sort().join("|"), (b && b.size_type) === "plus" ? "plus" : "standard"].join("\u0001");
   }
@@ -2208,7 +2208,7 @@
       /* 20261113B：标出这批属于哪个专区，避免三个域的数据看到一起以为是串了 */
       const srcName = b.source === "rhythm" ? "上新节奏"
         : (b.source === "title" ? "标题组词台" : (b.source === "event" ? "营销节点榜" : "趋势上升榜"));
-      /* 20261204B：这一批是标码还是大码，台账里直接标出来 */
+      /* 20261204D：这一批是标码还是大码，台账里直接标出来 */
       const szTag = (b.size_type === "plus") ? "【大码】" : "【标码】";
       main.textContent = "【" + srcName + "】" + szTag + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
       /* 20261113L：这一批是谁传的，一眼能看到；不是自己传的会写明「只有上传人可改」 */
@@ -2253,7 +2253,7 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      /* 20261204B：把这一批改成「大码 / 标码」（只改台账标记，不动图片数据） */
+      /* 20261204D：把这一批改成「大码 / 标码」（只改台账标记，不动图片数据） */
       const szBtn = document.createElement("button");
       szBtn.type = "button"; szBtn.className = "btn-ghost small";
       szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
@@ -2385,9 +2385,9 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
-    /* 20261204B：预览也要能看大码（前台按 st 参数进来直接落在对应页签） */
+    /* 20261204D：预览也要能看大码（前台按 st 参数进来直接落在对应页签） */
     q.push("st=" + (rankPv.ssize === "plus" ? "plus" : "standard"));
-    /* 20261204B：本面板是营销节点榜，预览页必须是 event.html（原来错写成 rank.html，
+    /* 20261204D：本面板是营销节点榜，预览页必须是 event.html（原来错写成 rank.html，
        一按「刷新 / 全屏」预览就跳到趋势上升榜去了） */
     return "event.html?" + q.join("&");
   }
@@ -2520,7 +2520,7 @@
     const catAdd = $("#ev-cat-add");
     if (catAdd) catAdd.onclick = async () => {
       const sz = curSize();
-      /* 20261204B：大码有自己的类目池 —— 加进来的只在大码出现，不动标码字典。
+      /* 20261204D：大码有自己的类目池 —— 加进来的只在大码出现，不动标码字典。
          大码池里的类目想删掉：再输入一次同名并确认即可（面板上没有多余按钮）。 */
       if (sz === "plus") {
         const v = (await uiPrompt("输入新的大码类目名称（只在大码里出现，不影响标码）；\n要删掉某个大码类目，就输入它已存在的名字再确认。") || "").trim();
@@ -2564,7 +2564,7 @@
       } catch (e) { sbToast((e && e.message) || "新增类目失败", false); }
     };
 
-    /* 20261204B：切换「标码 / 大码」= 换一套类目池。
+    /* 20261204D：切换「标码 / 大码」= 换一套类目池。
        切过去先把旧选择清掉（两套类目不通用），预览跟着重算，免得「以为选了 A、其实写的是 B」。 */
     document.querySelectorAll('input[name="ev-size"]').forEach((r) => {
       if (r.getAttribute("data-bound") === "1") return;

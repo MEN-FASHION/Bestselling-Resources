@@ -17,7 +17,7 @@ let permUsers = [];
    是这类后台问题最常见的原因。这里把脚本自己的版本号直接画在「前台导出权限」标题上，
    顺便读一下自己被引用的 ?v= —— 两个数字对不上，就说明 admin.html 没跟着更新。
    没有这行字 = 浏览器跑的还是老脚本（老脚本里没有这段代码）。 */
-const PERM_BUILD = "20261204B";
+const PERM_BUILD = "20261204D";
 const PERM_SRC_VER = (function () {
   try {
     const s = (document.currentScript && document.currentScript.src) || "";
