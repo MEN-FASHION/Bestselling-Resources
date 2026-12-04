@@ -21,7 +21,7 @@
   const SOURCE = "event";
   /* 20261129T：面板标题旁的版本徽标由这里写入 —— HTML 里留空，
      所以「徽标是空的」= 浏览器在用旧版 js（这是刚踩过的坑：包已更新，页面还是旧脚本）。 */
-  const BUILD = "20261129Y";
+  const BUILD = "20261204A";
 
   let rankSites = [];     // [{id,name,sort_order}]
   let rankCats = [];      // 类目管理里的类目名
@@ -103,7 +103,7 @@
       ? "其中 " + n + " 项不是你上传的（或属于历史数据），只有上传人本人或超级管理员可以改动，已跳过"
       : "这条不是你上传的（或属于历史数据），只有上传人本人或超级管理员可以改动";
   }
-  const rankPv = { cat: "", site: "", period: "", mode: "h", size: "m" };
+  const rankPv = { cat: "", site: "", period: "", mode: "h", size: "m", ssize: "standard" };
   /* 站点名归一：交给公共模块，认不出时原样返回（绝不瞎猜） */
   function siteNormResolve(v, list) {
     if (typeof window !== "undefined" && window.SiteNorm) return window.SiteNorm.resolve(v, list);
@@ -1131,6 +1131,9 @@
     }
 
     const mode = (document.querySelector('input[name="ev-mode"]:checked') || {}).value === "append" ? "append" : "replace";
+    /* 20261204A：这批数据属于「标码」还是「大码」——前台左侧两个按钮就是按它分家。
+       默认标码；历史数据都算标码，所以老表直接导入不受影响。 */
+    const sizeType = (document.querySelector('input[name="ev-size"]:checked') || {}).value === "plus" ? "plus" : "standard";
     /* 20261113C：数据域固定为趋势上升榜（本面板只管自己）。
        要导「上新节奏」请到它的面板，要导「标题组词台」请到它的面板 —— 各自的台账、清理互不影响。 */
     const btn = $("#ev-import");
@@ -1168,7 +1171,7 @@
           });
           computeFlags(list);
 
-          const slot = { periodType: periodType, periodLabel: g.period, category: g.category, sites: g.slotSites, source: SOURCE };
+          const slot = { periodType: periodType, periodLabel: g.period, category: g.category, sites: g.slotSites, source: SOURCE, sizeType: sizeType };
           let cleared = { items: 0, batches: 0 };
           let skipped = 0;
           let rows = list;
@@ -1178,7 +1181,7 @@
             try {
               const old = await SBX_EV.listRankItems({
                 periodType: periodType, periods: [g.period], category: g.category,
-                sites: g.slotSites, max: 60000, source: SOURCE,
+                sites: g.slotSites, max: 60000, source: SOURCE, sizeType: sizeType,
               });
               for (const r of (old || [])) backupRows.push(r);
             } catch (e) { backupFail = true; }
@@ -1190,9 +1193,9 @@
             skipped = f.skipped;
           }
           const batchSite = useMine ? defaults.join(",") : g.slotSites.join(",");
-          const batchId = await SBX_EV.createRankBatch({ periodType: periodType, periodLabel: g.period, category: g.category, site: batchSite, source: SOURCE, node_date: nodeDate || null });
+          const batchId = await SBX_EV.createRankBatch({ periodType: periodType, periodLabel: g.period, category: g.category, site: batchSite, source: SOURCE, sizeType: sizeType, node_date: nodeDate || null });
           const payload = rows.map(r => {
-            const o = Object.assign({}, r, { batch_id: batchId, source: SOURCE });
+            const o = Object.assign({}, r, { batch_id: batchId, source: SOURCE, size_type: sizeType });
             o.flag_opportunity = !!r.flag_opportunity;
             o.flag_hot = !!r.flag_hot;
             o.flag_surge = !!r.flag_surge;
@@ -1211,7 +1214,7 @@
           done++;
           periodSet[g.period] = 1;
           catSet[g.category] = 1;
-          if (ins > 0) undoGroups.push({ period: g.period, category: g.category, sites: g.slotSites, source: SOURCE, batchId: batchId });
+          if (ins > 0) undoGroups.push({ period: g.period, category: g.category, sites: g.slotSites, source: SOURCE, sizeType: sizeType, batchId: batchId });
           if (payload.length > 0 && ins === 0) failed.push(g.period + " · " + g.category + "：0 条写入（一条都没进库）");
         } catch (e) {
           failed.push(g.period + " · " + g.category + "：" + explainFail((e && e.message) || "失败"));
@@ -1466,6 +1469,8 @@
             periodLabel: g.period, category: g.category, sites: g.sites || [],
             /* 只清本次那个域的数据，别把另两个专区的同槽位数据一起清掉 */
             source: g.source || info.source || "",
+            /* 20261204A：同一槽位下「标码 / 大码」是两套数据，撤销只清本次这一套 */
+            sizeType: g.sizeType || "",
           });
           removed += n;
         } catch (e) {
@@ -1492,8 +1497,9 @@
     return String((b && b.site) || "").split(",").map(s => s.trim()).filter(Boolean);
   }
   function batchSlotKey(b) {
+    /* 20261204A：同一个「节点 · 类目 · 站点」下，标码和大码是两套数据，条数不能合并算 */
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
-      batchSites(b).slice().sort().join("|")].join("\u0001");
+      batchSites(b).slice().sort().join("|"), (b && b.size_type) === "plus" ? "plus" : "standard"].join("\u0001");
   }
   function batchPeriodKey(b) {
     return ((b && b.period_type) || "week") + "\u0001" + ((b && b.period_label) || "");
@@ -1528,6 +1534,7 @@
       if (!slotSeen.has(sk)) slotSeen.set(sk, {
         periodType: b.period_type || "week", periodLabel: b.period_label || "",
         category: b.category || "", sites: batchSites(b),
+        sizeType: (b && b.size_type) === "plus" ? "plus" : "standard",
       });
       const pk = batchPeriodKey(b);
       if (!periodSeen.has(pk)) periodSeen.set(pk, {
@@ -2150,8 +2157,11 @@
       main.className = "rank-batch-main";
       if (!can) main.classList.add("is-readonly");
       /* 20261113B：标出这批属于哪个专区，避免三个域的数据看到一起以为是串了 */
-      const srcName = b.source === "rhythm" ? "上新节奏" : (b.source === "title" ? "标题组词台" : "趋势上升榜");
-      main.textContent = "【" + srcName + "】" + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
+      const srcName = b.source === "rhythm" ? "上新节奏"
+        : (b.source === "title" ? "标题组词台" : (b.source === "event" ? "营销节点榜" : "趋势上升榜"));
+      /* 20261204A：这一批是标码还是大码，台账里直接标出来 */
+      const szTag = (b.size_type === "plus") ? "【大码】" : "【标码】";
+      main.textContent = "【" + srcName + "】" + szTag + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
       /* 20261113L：这一批是谁传的，一眼能看到；不是自己传的会写明「只有上传人可改」 */
       const own = document.createElement("span");
       own.className = "rank-batch-owner" + (can ? "" : " is-other");
@@ -2194,7 +2204,25 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      act.appendChild(dtBtn); act.appendChild(ren); act.appendChild(del);
+      /* 20261204A：把这一批改成「大码 / 标码」（只改台账标记，不动图片数据） */
+      const szBtn = document.createElement("button");
+      szBtn.type = "button"; szBtn.className = "btn-ghost small";
+      szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
+      szBtn.disabled = !can;
+      szBtn.title = can ? "只改这一批的尺码归类：前台左侧「标码 / 大码」按钮按它分开显示" : denyTip(1);
+      szBtn.onclick = async () => {
+        if (!can) { sbToast(denyTip(1), false); return; }
+        const to = (b.size_type === "plus") ? "standard" : "plus";
+        const toName = to === "plus" ? "大码" : "标码";
+        if (!(await uiConfirm("把这一批「" + b.period_label + " · " + b.category + "」改成「" + toName + "」？\n前台左侧的「标码 / 大码」按钮会按新的归类显示，图片数据不动。"))) return;
+        try {
+          await SBX_EV.setEventBatchSize(b.id, to);
+          await loadRankBatches(); rankPreviewRefresh();
+          sbToast("已改为" + toName, true);
+        } catch (e) { sbToast((e && e.message) || "修改失败", false); }
+      };
+
+      act.appendChild(szBtn); act.appendChild(dtBtn); act.appendChild(ren); act.appendChild(del);
       row.appendChild(pick); row.appendChild(main); row.appendChild(act);
       box.appendChild(row);
     });
@@ -2308,7 +2336,11 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
-    return "rank.html?" + q.join("&");
+    /* 20261204A：预览也要能看大码（前台按 st 参数进来直接落在对应页签） */
+    q.push("st=" + (rankPv.ssize === "plus" ? "plus" : "standard"));
+    /* 20261204A：本面板是营销节点榜，预览页必须是 event.html（原来错写成 rank.html，
+       一按「刷新 / 全屏」预览就跳到趋势上升榜去了） */
+    return "event.html?" + q.join("&");
   }
   function rankPreviewRefresh() {
     const f = $("#evadm-pv-frame");
@@ -2474,6 +2506,7 @@
     bindPv("#evadm-pv-period", "period");
     bindPv("#evadm-pv-mode", "mode");
     bindPv("#evadm-pv-size", "size");
+    bindPv("#evadm-pv-ssize", "ssize");
 
     const reload = $("#evadm-pv-reload");
     if (reload) reload.onclick = () => rankPreviewRefresh();

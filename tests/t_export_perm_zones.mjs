@@ -1,4 +1,4 @@
-/* 前台导出权限 · 勾选清单与「真的实现了导出」的专区必须一一对应（20261129Y）
+/* 前台导出权限 · 勾选清单与「真的实现了导出」的专区必须一一对应（20261129Z）
    起因：营销节点榜（event）前台早就能导出 —— view-export.js 的 LABELS、TEXT_KEEP_ZONES
    里都有 event，event.html 也调了 VX.boot("event")；page-shot.js（导出高清图）的 ZONES
    里同样有 event。唯独后台「编辑用户 → 前台导出权限」那张勾选清单（PERM_EXPORT_ZONES）
@@ -77,6 +77,27 @@ console.log("七、前台判定用的是同一个 key");
 ok(/return list\.indexOf\(state\.zone\) >= 0;/.test(VE), "view-export 按 state.zone 判定");
 ok(/return list\.indexOf\(ST\.key\) >= 0;/.test(PS), "page-shot 按 ST.key 判定");
 ok(/state\.zone = key;/.test(VE), "boot(zoneKey) 把页面传入的 key 存进 state.zone");
+
+console.log("八、上线自证：区块标题旁必须能看见脚本版本（20261129Z 新增）");
+const ADMIN_HTML = read("admin.html");
+ok(/id="perm-export-ver"/.test(ADMIN_HTML), "标题旁留了版本徽标位置 #perm-export-ver");
+ok(/const PERM_BUILD = "20\d{6}[A-Z]"/.test(PERM), "admin-perm.js 自带 PERM_BUILD");
+ok(/PERM_SRC_VER/.test(PERM) && /document\.currentScript/.test(PERM),
+   "能读出自己被引用的 ?v=（用来发现「js 换了、html 没换」）");
+ok(/共 " \+ PERM_EXPORT_ZONES\.length \+ " 项/.test(PERM), "徽标里带条目数，可直接数出有没有少项");
+ok(/admin\.html 未更新/.test(PERM), "版本对不上时给出明确提示");
+
+console.log("九、缓存策略：js / css 不再「一年不变」");
+const VC = JSON.parse(read("vercel.json"));
+const hdr = (p) => {
+  const h = (VC.headers || []).find(x => x.source === p);
+  return h ? (h.headers.find(y => y.key === "Cache-Control") || {}).value || "" : "";
+};
+ok(!/immutable/.test(hdr("/js/(.*)")), "/js 不再 immutable（替换文件后能立刻生效）");
+ok(/must-revalidate/.test(hdr("/js/(.*)")), "/js 每次回车校验新鲜度");
+ok(!/immutable/.test(hdr("/css/(.*)")), "/css 不再 immutable");
+ok(/immutable/.test(hdr("/vendor/(.*)")), "/vendor 保持 immutable（第三方库不常变）");
+ok(/no-cache/.test(hdr("/(.*)")), "html 仍然不缓存");
 
 console.log("\n通过 " + pass + " 项，失败 " + fail + " 项");
 process.exit(fail ? 1 : 0);

@@ -34,6 +34,12 @@
 后台面板在 `admin.html` 的「营销节点榜」里，逻辑在 `js/admin-event.js`（函数统一挂在 `window.EventAdmin`，
 不会覆盖趋势上升榜的同名函数）。
 
+标码 / 大码（20261204A）：`sql/patch_20261204A_size_type.sql` 给条目表与台账表补 `size_type` 列；
+前台两个按钮在 `event.html` 的 `#rk-size-seg`，切换逻辑在 `js/event.js`（`switchSizeType` / `SIZEFACETS`），
+过滤与写入在 `js/event-data.js`（`rankSizeColumn` / `_sizeCond` / `setEventBatchSize`），
+后台导入的「尺码类型」单选与台账「改为大码 / 标码」在 `admin.html` + `js/admin-event.js`。
+自检：`node tests/t_event_size_split.mjs`（33 项）。
+
 ## 二、样式（1 个）
 
 | 文件 | 说明 |

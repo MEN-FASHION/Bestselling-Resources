@@ -176,6 +176,21 @@ img { display: block; }
   background: transparent; color: var(--sub); border: none; border-radius: 8px;
   cursor: pointer; font-size: 14px; transition: .2s;
 }
+/* 20261204A：左侧「标码 / 大码」并行切换（类目菜单顶部） */
+.size-seg { display: flex; gap: 6px; margin: 2px 0 10px; }
+.size-seg[hidden] { display: none; }
+.size-seg button {
+  flex: 1 1 0; min-width: 0; padding: 8px 6px; font-size: 13px; line-height: 1.2;
+  background: var(--card); color: var(--sub); border: 1px solid var(--line);
+  border-radius: 999px; cursor: pointer; transition: .2s; font-family: inherit;
+}
+.size-seg button:hover { color: var(--txt); border-color: var(--sub); }
+.size-seg button.active {
+  background: linear-gradient(135deg, var(--gold), var(--gold2));
+  color: #2c2c2c; font-weight: 600; border-color: transparent;
+}
+.size-seg-note { font-size: 12px; line-height: 1.5; color: var(--sub); margin: -4px 0 8px; }
+.size-seg-note.hidden { display: none; }
 .cat-menu-item:hover { background: var(--card); color: var(--txt); }
 .cat-menu-item.active {
   background: linear-gradient(135deg, var(--gold), var(--gold2));
@@ -494,6 +509,9 @@ select.input {
   .cat-menu { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 6px; }
   .cat-menu-item { white-space: nowrap; }
   .cat-menu-row { flex: 0 0 auto; }
+  /* 20261204A：手机端左侧栏变成横向滚动，尺码按钮跟着横向排列、不被压扁 */
+  .size-seg { margin: 8px 0 6px; }
+  .size-seg button { flex: 0 0 auto; padding: 7px 18px; }
   .cat-menu-row .cat-menu-item { flex: 0 0 auto; white-space: nowrap; }
 }
 @media (max-width: 640px) {
@@ -7547,7 +7565,7 @@ html, body{
   white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis;
 }
 .vx-tip:empty { display: none; }
-/* 20261129Y：「导出为」下拉（内嵌单文件 / 网页+图片分包 zip） */
+/* 20261129Z：「导出为」下拉（内嵌单文件 / 网页+图片分包 zip） */
 .vx-opt-mode { padding: 6px 10px 6px 12px; gap: 8px; }
 .vx-opt-mode select {
   font: inherit; font-size: 12.5px; line-height: 1.5;

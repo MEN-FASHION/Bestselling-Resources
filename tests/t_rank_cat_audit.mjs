@@ -55,9 +55,9 @@ ok(/AUDIT_HINT\s*\n?\s*\? '<br><b>' \+ esc\(AUDIT_HINT\) \+ '<\/b>'/.test(body),
 ok(/其它可能：①这批数据传到别的专区了/.test(body), "结论之外仍保留三条通用可能（没查出原因时也有方向）");
 
 /* ---------- 四、版本戳 ---------- */
-ok(/var BUILD = "20261129Y"/.test(rank), "榜单脚本版本号应为 20261129Y");
+ok(/var BUILD = "20261204A"/.test(rank), "榜单脚本版本号应为 20261204A");
 for (const f of ["rank.html", "rhythm.html", "admin.html"]) {
-  ok(read(f).indexOf("?v=20261129Y") >= 0, f + " 资源版本号应为 20261129Y");
+  ok(read(f).indexOf("?v=20261204A") >= 0, f + " 资源版本号应为 20261204A");
 }
 
 console.log("\n类目空图体检自检：通过 " + pass + " 项，失败 " + fail + " 项");

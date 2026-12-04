@@ -69,6 +69,28 @@ function errHint(err, prefix) {
 window.SBX_EV = Object.create(window.SB || window.SBX || {});
 
 Object.assign(window.SBX_EV, {
+    /* 20261204A：尺码类型（standard 标码 / plus 大码）列探测。
+       库里还没有这一列时不报错：标码照旧看全部历史数据，大码当作空集。 */
+    async rankSizeColumn() {
+      if (this._szColOk !== null && this._szColOk !== undefined) return this._szColOk;
+      try {
+        const r = await _evClient().from("event_items").select("size_type").limit(1);
+        this._szColOk = !(r && r.error);
+      } catch (e) { this._szColOk = false; }
+      return this._szColOk;
+    },
+    async rankBatchSizeColumn() {
+      if (this._zbColOk !== null && this._zbColOk !== undefined) return this._zbColOk;
+      try {
+        const r = await _evClient().from("event_batches").select("size_type").limit(1);
+        this._zbColOk = !(r && r.error);
+      } catch (e) { this._zbColOk = false; }
+      return this._zbColOk;
+    },
+    /* 标码 = size_type 为 standard 或还没标注（历史数据）；大码 = plus */
+    _sizeCond(q, sizeType) {
+      return sizeType === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
+    },
     async listRankItems(filter) {
       const f = filter || {};
       /* 服务端单次查询会被截断在 1000 行（与这里写多少 limit 无关，是接口层的上限）。
@@ -100,11 +122,15 @@ Object.assign(window.SBX_EV, {
         if (f.periodType) q = q.eq("period_type", f.periodType);
         if (f.periods && f.periods.length) q = q.in("period_label", expandPeriods(f.periods));
         if (f.sites && f.sites.length) q = q.in("site", f.sites);
+        if (f.sizeType && _sizeOk) q = _sizeType === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
         if (f.source && _srcOk) q = this._srcCond(q, f.source);
         return q.order("id", { ascending: true }).range(from, to);
       };
       /* 20261113B：按数据域隔离（趋势上升榜 / 上新节奏 / 标题组词台） */
       const _srcOk = f.source ? await this.rankSourceColumn() : true;
+      /* 20261204A：尺码类型过滤（标码 / 大码） */
+      const _sizeType = f.sizeType ? String(f.sizeType) : "";
+      const _sizeOk = _sizeType ? await this.rankSizeColumn() : false;
       const out = [];
       this._rankTruncated = false;
       /* 列缺失自愈：已确认不存在的列（如 title / channel）不再带进 select，
@@ -151,6 +177,7 @@ Object.assign(window.SBX_EV, {
             if (f.periodType) q2 = q2.eq("period_type", f.periodType);
             if (f.periods && f.periods.length) q2 = q2.in("period_label", expandPeriods(f.periods));
             if (f.sites && f.sites.length) q2 = q2.in("site", f.sites);
+            if (f.sizeType && _sizeOk) q2 = _sizeType === "plus" ? q2.eq("size_type", "plus") : q2.or("size_type.eq.standard,size_type.is.null");
             return q2.order("id", { ascending: true }).range(from, to);
           })();
           if (!noSrc.error) { data = noSrc.data; error = null; }
@@ -165,9 +192,11 @@ Object.assign(window.SBX_EV, {
       if (out.length >= MAX) this._rankTruncated = true;
       return wanted ? out.slice(0, wanted) : out;
     },
-    async rankFacetsBySource(src, periodType) {
+    async rankFacetsBySource(src, periodType, sizeType) {
       const out = { sites: [], periods: [], categories: [] };
       const srcOk = src ? await this.rankSourceColumn() : false;
+      const szWant = sizeType ? String(sizeType) : "";
+      const szOk = szWant ? await this.rankBatchSizeColumn() : false;
       const per = {}, cats = {}, sites = {};
       try {
         for (let page = 0; page < 40; page++) {
@@ -182,6 +211,10 @@ Object.assign(window.SBX_EV, {
             }
             const tp = (b && b.period_type) || "week";
             if (periodType && tp !== periodType) return;
+            if (szWant && szOk) {
+              const bsz = (b && b.size_type != null) ? String(b.size_type) : "";
+              if (szWant === "plus" ? bsz !== "plus" : !(bsz === "" || bsz === "standard")) return;
+            }
             const lb = String((b && b.period_label) || "").trim();
             if (lb) per[lb] = 1;
             const c = String((b && b.category) || "").trim();
@@ -199,10 +232,10 @@ Object.assign(window.SBX_EV, {
       out.sites = Object.keys(sites);
       return out;
     },
-    async rankFacetsByType(periodType) {
+    async rankFacetsByType(periodType, sizeType) {
       /* 20261129S：这里原来调 this.rankFacets() —— 那是榜单域的 RPC（rank_facets 聚合的是榜单表），
          在节点榜里会把趋势上升榜的期次/类目/站点当成自己的。改成走本域的取数。 */
-      const all = await this.rankFacetsBySource("event");
+      const all = await this.rankFacetsBySource("event", null, sizeType);
       const out = {
         sites: (all && all.sites) || [],
         periods: (all && all.periods) || [],
@@ -324,15 +357,17 @@ Object.assign(window.SBX_EV, {
       }
       return Object.keys(out);
     },
-    async rankPeriodsByCategory(source, periodType, categories) {
+    async rankPeriodsByCategory(source, periodType, categories, sizeType) {
       const want = source ? String(source) : "";
       const bSrcOk = want ? await this.rankBatchSourceColumn() : false;
+      const szWant = sizeType ? String(sizeType) : "";
+      const szOk = szWant ? await this.rankBatchSizeColumn() : false;
       const cats = (categories || []).map((c) => String(c || "").trim()).filter(Boolean);
       const map = new Map();
       try {
         for (let page = 0; page < 3; page++) {
           let q = _evClient().from("event_batches")
-            .select("id, period_label, period_type, category" + (bSrcOk ? ", source" : ""))
+            .select("id, period_label, period_type, category" + (bSrcOk ? ", source" : "") + (szOk ? ", size_type" : ""))
             .order("id", { ascending: true })
             .range(page * 1000, page * 1000 + 999);
           if (cats.length) q = q.in("category", cats);
@@ -346,6 +381,10 @@ Object.assign(window.SBX_EV, {
               if (want === "rank" ? (v !== "" && v !== "rank") : v !== want) return;
             }
             if (periodType && ((b && b.period_type) || "week") !== periodType) return;
+            if (szWant && szOk) {
+              const bsz = (b && b.size_type != null) ? String(b.size_type) : "";
+              if (szWant === "plus" ? bsz !== "plus" : !(bsz === "" || bsz === "standard")) return;
+            }
             const lb = String((b && b.period_label) || "").trim();
             if (lb) map.set(lb, (map.get(lb) || 0) + 1);
           });
@@ -411,8 +450,9 @@ Object.assign(window.SBX_EV, {
          20261113C：新增 source 参数 —— 后台上传与台账按专区彻底分开，各面板只读自己的域。 */
       /* 20261114L：列探测改成问批次表本身（以前问的是条目表，两张表补列进度不一致时必然错判） */
       const withSrc = await this.rankBatchSourceColumn();
+      const withSize = await this.rankBatchSizeColumn();
       const cols = "id, period_type, period_label, category, site, rows, skipped, created_at, node_date"
-        + (withSrc ? ", source" : "");
+        + (withSrc ? ", source" : "") + (withSize ? ", size_type" : "");
       let { data, error } = await _evClient().from("event_batches").select(cols)
         .order("created_at", { ascending: false }).limit(500);
       if (error) {
@@ -442,6 +482,8 @@ Object.assign(window.SBX_EV, {
       };
       /* 20261113B：批次也要记数据域，后台台账才能按专区分开看 */
       if (b.source) payload.source = b.source;
+      /* 20261204A：批次记尺码类型（standard 标码 / plus 大码），前台左侧两个按钮按它分家 */
+      payload.size_type = (b.sizeType === "plus") ? "plus" : "standard";
       /* 节点日期（可空）：前台节点下拉按它排序，黑五不会被排在双11后面 */
       if (b.node_date) payload.node_date = b.node_date;
       /* 20261113P：批次写入也走「缺列自愈」。
@@ -480,7 +522,7 @@ Object.assign(window.SBX_EV, {
          否则删掉标题组词台的一批，会把趋势上升榜里同槽位的榜单数据一起清掉。 */
       try {
         const r1 = await _evClient().from("event_batches")
-          .select("period_type,period_label,category,site,source").eq("id", bid).limit(1);
+          .select("period_type,period_label,category,site,source,size_type").eq("id", bid).limit(1);
         if (r1.error) {
           const r2 = await _evClient().from("event_batches")
             .select("period_type,period_label,category,site").eq("id", bid).limit(1);
@@ -496,6 +538,7 @@ Object.assign(window.SBX_EV, {
             periodType: b.period_type || "week",
             periodLabel: b.period_label || "",
             category: b.category || "",
+            sizeType: b.size_type ? String(b.size_type) : "",
             sites: sites,
             /* 空 source 的历史批次都属于趋势上升榜 */
             source: b.source ? String(b.source) : "rank",
@@ -605,11 +648,15 @@ Object.assign(window.SBX_EV, {
       /* 20261113B：只清「本专区」的数据，另一专区同槽位的数据不动 */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
+      /* 20261204A：同一个类目 / 节点下「标码」和「大码」是两套数据，清理时不能互相删 */
+      const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
+      const szOk = szWant ? await this.rankSizeColumn() : false;
       let items = 0;
       for (let round = 0; round < 400; round++) {
         let q = _evClient().from("event_items").select("id")
           .eq("period_type", periodType).eq("period_label", periodLabel).eq("category", category);
         if (sites.length) q = q.in("site", sites);
+        if (szWant && szOk) q = this._sizeCond(q, szWant);
         if (src && srcOk) q = this._srcCond(q, src);
         const { data, error } = await q.limit(500);
         if (error) throw new Error(error.message || "读取旧榜单数据失败");
@@ -642,6 +689,8 @@ Object.assign(window.SBX_EV, {
       const sites = ((o && o.sites) || []).filter(v => v != null && String(v).trim() !== "");
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
+      const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
+      const szOk = szWant ? await this.rankSizeColumn() : false;
       const urls = [];
       for (let page = 0; page < 100; page++) {
         let q = _evClient().from("event_items").select("image_url")
@@ -649,6 +698,7 @@ Object.assign(window.SBX_EV, {
           .order("id", { ascending: true })
           .range(page * 1000, page * 1000 + 999);
         if (sites.length) q = q.in("site", sites);
+        if (szWant && szOk) q = this._sizeCond(q, szWant);
         if (src && srcOk) q = this._srcCond(q, src);
         const { data, error } = await q;
         if (error) throw new Error(error.message || "读取已有榜单图失败");
@@ -665,12 +715,15 @@ Object.assign(window.SBX_EV, {
       const sites = ((o && o.sites) || []).filter(v => v != null && String(v).trim() !== "");
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
+      const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
+      const szOk = szWant ? await this.rankSizeColumn() : false;
       try {
         let q = _evClient().from("event_items").select("id", { count: "exact", head: true })
           .eq("period_type", periodType);
         if (periodLabel) q = q.eq("period_label", periodLabel);
         if (category) q = q.eq("category", category);
         if (sites.length) q = q.in("site", sites);
+        if (szWant && szOk) q = this._sizeCond(q, szWant);
         if (src && srcOk) q = this._srcCond(q, src);
         const res = await q;
         if (res && res.error) return null;
@@ -1045,11 +1098,15 @@ Object.assign(window.SBX_EV, {
       /* 20261113B：按数据域删除（撤销本次导入时不能连带清掉其它专区） */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
+      /* 20261204A：撤销只清「同一尺码类型」的数据，别把另一套（标码/大码）一起撤掉 */
+      const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
+      const szOk = szWant ? await this.rankSizeColumn() : false;
       let removed = 0;
       for (let round = 0; round < 400; round++) {
         let q = _evClient().from("event_items").select("id")
           .eq("period_type", periodType).eq("period_label", periodLabel).eq("category", category);
         if (sites.length) q = q.in("site", sites);
+        if (szWant && szOk) q = this._sizeCond(q, szWant);
         if (src && srcOk) q = this._srcCond(q, src);
         const { data, error } = await q.limit(500);
         if (error) throw new Error(error.message || "读取待撤销数据失败");
@@ -1264,16 +1321,26 @@ window.SBX_EV.listEventItems = function (filter) {
 /* 节点下拉要按日期排：台账里可选的 node_date 一并带出来 */
 (function () {
   var raw = window.SBX_EV.rankFacetsBySource;
-  window.SBX_EV.eventFacets = async function (periodType) {
-    var out = await raw.call(this, "event", periodType || "event");
+  /* 20261204A：sizeType（standard 标码 / plus 大码）——
+     两个页签各拿一套「节点 / 类目 / 站点」，历史没标尺码的数据算标码。 */
+  window.SBX_EV.eventFacets = async function (periodType, sizeType) {
+    var out = await raw.call(this, "event", periodType || "event", sizeType);
     var dates = {};
+    var szWant = sizeType ? String(sizeType) : "";
+    var szOk = false;
+    if (szWant) { try { szOk = await this.rankBatchSizeColumn(); } catch (e) { szOk = false; } }
     try {
       for (var page = 0; page < 20; page++) {
-        var r = await _evClient().from("event_batches").select("period_label,node_date")
+        var r = await _evClient().from("event_batches")
+          .select("period_label,node_date" + (szOk ? ",size_type" : ""))
           .order("id", { ascending: true }).range(page * 1000, page * 1000 + 999);
         if (r.error) break;
         var rows = r.data || [];
         rows.forEach(function (b) {
+          if (szWant && szOk) {
+            var bsz = (b && b.size_type != null) ? String(b.size_type) : "";
+            if (szWant === "plus" ? bsz !== "plus" : !(bsz === "" || bsz === "standard")) return;
+          }
           var lb = String((b && b.period_label) || "").trim();
           var d = String((b && b.node_date) || "").trim();
           if (lb && d && !dates[lb]) dates[lb] = d;
@@ -1285,6 +1352,18 @@ window.SBX_EV.listEventItems = function (filter) {
     return out;
   };
 })();
+
+/* 20261204A：把某一批上传记录改成「标码 / 大码」。
+   历史数据默认就是标码，个别批次想归到大码时用这里改（只改台账标记，不动图片数据）。 */
+window.SBX_EV.setEventBatchSize = async function (id, sizeType) {
+  var bid = String(id || "").trim();
+  if (!bid) throw new Error("缺少批次 ID");
+  var v = (sizeType === "plus") ? "plus" : "standard";
+  var ok = await this.rankBatchSizeColumn();
+  if (!ok) throw new Error("数据库还缺 size_type 列，请先执行 sql/patch_20261204A_size_type.sql");
+  await this.updateRankBatch(bid, { size_type: v });
+  return v;
+};
 
 /* 节点排序：有日期的按日期，没日期的排在后面（按名称），保证「黑五」不会被排到「双11」前面 */
 window.SBX_EV.sortNodes = function (labels, dates) {

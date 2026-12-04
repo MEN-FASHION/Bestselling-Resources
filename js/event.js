@@ -69,6 +69,12 @@
   var CAP_MAX = 288;         // 每列上限
 
   var FACETS = { sites: [], periods: [], categories: [] };
+  /* 20261204A：尺码类型 —— 左侧「标码 / 大码」两个并行按钮。
+     standard = 标码（历史与未标注的数据都算标码）；plus = 大码。
+     两套各自一份「节点 / 类目」筛选面（SIZEFACETS），站点清单全站共用一份。 */
+  var SIZETYPE = "standard";
+  var SIZEFACETS = { standard: null, plus: null };
+  function sizeTypeLabel(v) { return (v === "plus") ? "大码" : "标码"; }
   /* 20261129P：节点的「原始写法」（归一成 W48 之前的样子）。
      库里的节点名可能是「节点名带日期」这种带尾巴的写法，查询时必须把它一起带上，
      否则按 W48 查会一条都查不到。 */
@@ -78,7 +84,7 @@
   /* 20261129Q：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些节点 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过节点时记下来，工具条上说明
-  var BUILD = "20261129Y";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261204A";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -755,7 +761,7 @@
     var cat = (catOverride === undefined ? CAT : catOverride);
     /* 缓存键用「取数范围」而不是「显示范围」：纵向 / 类目对比不看站点取数，
        所以在站点之间切换时直接命中同一份缓存，秒出图，也不会重复请求。 */
-    return [cat, MODE, SEL_GROUP || "", (sites ? sites.join("|") : "*"), periods.join("|"), cats.join("|")].join("\u00a7");
+    return [cat, MODE, SIZETYPE, SEL_GROUP || "", (sites ? sites.join("|") : "*"), periods.join("|"), cats.join("|")].join("\u00a7");
   }
 
   /* 报告/类目对比需要的"基线周"：纵向与类目对比都要多取上一个节点做对比 */
@@ -816,7 +822,7 @@
       CAT_PF_SEEN[key] = 1;
       var periods = activePeriods();
       if (!periods.length) { CAT_PF_ON = false; return; }
-      var filter = { sites: (function () { var fs = fetchSites(); return (fs && fs.length) ? fs : undefined; })(), periods: periodQueryLabels(needPeriodsFor(periods)), category: c, cols: REL_COLS, source: "event" };
+      var filter = { sites: (function () { var fs = fetchSites(); return (fs && fs.length) ? fs : undefined; })(), periods: periodQueryLabels(needPeriodsFor(periods)), category: c, cols: REL_COLS, source: "event", sizeType: SIZETYPE };
       Promise.resolve()
         .then(function () { return SBX_EV.listEventItems(filter); })
         .then(function (rows) {
@@ -849,7 +855,7 @@
     /* 纵向 / 类目对比都要拿到「上一个节点」的数据做基线，一并取回但不单独成列 */
     var needPeriods = periodQueryLabels(needPeriodsFor(periods));
     /* 20261113B：只读「趋势上升榜」这一域的数据，不再与上新节奏 / 标题组词台混读 */
-    var filter = { sites: (sites && sites.length) ? sites : undefined, periods: needPeriods, cols: REL_COLS, source: "event" };
+    var filter = { sites: (sites && sites.length) ? sites : undefined, periods: needPeriods, cols: REL_COLS, source: "event", sizeType: SIZETYPE };
     if (MODE === "c") {
       var _exp = [];
       cats.forEach(function (c) { _exp = _exp.concat(catsOf(c)); });
@@ -1014,6 +1020,111 @@
     }
     normalizeSingle();
     CACHE = null; CAP = CAP_STEP;
+  }
+
+  /* ---------------- 标码 / 大码（20261204A） ----------------
+   * 需求：类目菜单上方加两个并行按钮，切换看「标码」还是「大码」的数据。
+   *   历史数据与以后没标注的数据 → 默认标码；标注了大码的批次 → 只在大码里出现。
+   *   点「标码」= 打开标码这套类目/节点；点「大码」= 打开大码这套。
+   * 实现：两套 facets 在启动时一次取回（SIZEFACETS），切换只换菜单 + 换查询条件，
+   *       不重载页面，也不会互相污染缓存（缓存键里带了 SIZETYPE）。 */
+  function cloneFacets(f) {
+    var x = f || {};
+    return {
+      sites: (x.sites || []).slice(),
+      periods: (x.periods || []).slice(),
+      categories: (x.categories || []).slice(),
+      periodDates: Object.assign({}, x.periodDates || {}),
+      order: (x.order || []).slice()
+    };
+  }
+
+  /* 类目菜单只显示标准名：把平台全路径名合并到同一类（启动与切换尺码都走这里） */
+  function rebuildCats(list) {
+    RAW_CATS = (list || []).slice();
+    CAT_MAP = {};
+    var merged = [];
+    RAW_CATS.forEach(function (c) {
+      var n = normCatName(c) || "其他";
+      if (!CAT_MAP[n]) { CAT_MAP[n] = []; merged.push(n); }
+      if (CAT_MAP[n].indexOf(c) < 0) CAT_MAP[n].push(c);
+    });
+    FACETS.categories = merged;
+  }
+
+  /* 节点名原样去重（节点口径不做写法展开），排序按节点日期 */
+  function rebuildPeriods(list, dates) {
+    RAW_PERIODS = (list || []).slice();
+    var seen = {}, out = [];
+    RAW_PERIODS.forEach(function (v) {
+      var k = pLabel(v);
+      if (!k || seen[k]) return;
+      seen[k] = 1; out.push(k);
+    });
+    FACETS.periodDates = dates || {};
+    FACETS.order = (SBX_EV.sortNodes ? SBX_EV.sortNodes(out, FACETS.periodDates) : out);
+    FACETS.periods = sortPeriods(out);
+    return FACETS.periods;
+  }
+
+  function renderSizeSeg() {
+    var box = $("#rk-size-seg");
+    if (!box) return;
+    ["standard", "plus"].forEach(function (v) {
+      var b = box.querySelector('[data-size-type="' + v + '"]');
+      if (!b) return;
+      b.className = (v === SIZETYPE ? "active" : "");
+      b.setAttribute("aria-pressed", v === SIZETYPE ? "true" : "false");
+    });
+    /* 大码一条数据都没有时给一句说明，避免以为「切过去图丢了」 */
+    var note = $("#rk-size-note");
+    if (note) {
+      var has = !!(SIZEFACETS.plus && (SIZEFACETS.plus.periods || []).length);
+      if (SIZETYPE === "plus" && !has) {
+        note.textContent = "还没有大码数据：到后台「营销节点榜」导入时把「尺码类型」选成大码即可。";
+        note.classList.remove("hidden");
+      } else {
+        note.textContent = "";
+        note.classList.add("hidden");
+      }
+    }
+  }
+
+  function bindSizeSeg() {
+    var box = $("#rk-size-seg");
+    if (!box || box.getAttribute("data-bound") === "1") return;
+    box.setAttribute("data-bound", "1");
+    box.addEventListener("click", function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest("[data-size-type]") : null;
+      if (!t) return;
+      switchSizeType(t.getAttribute("data-size-type"));
+    });
+  }
+
+  function switchSizeType(v) {
+    var next = (v === "plus") ? "plus" : "standard";
+    if (next === SIZETYPE) return;
+    SIZETYPE = next;
+    var f = SIZEFACETS[next] || { sites: [], periods: [], categories: [], periodDates: {} };
+    FACETS.periods = (f.periods || []).slice();
+    rebuildCats(f.categories);
+    rebuildPeriods(FACETS.periods, f.periodDates);
+    applyHiddenFilter();
+    /* 类目：还在这套里就保持不变，不在就回落到默认 / 第一个 */
+    if (CAT !== ALL && FACETS.categories.indexOf(CAT) < 0) CAT = pickDefault(FACETS.categories, DEFAULT_CAT, FACETS.categories[0] || ALL);
+    SEL_CATS = [];
+    /* 节点：默认仍是「最近 N 个」，用户手动勾选的节点在另一套里通常不存在，统一回到自动 */
+    PERIODS_AUTO = true;
+    SEL_PERIODS = sortPeriods(FACETS.periods).slice(-COLS);
+    if (!SEL_SITES.length && !NO_SITE && SITE_ORDER.length) SEL_SITES = [SITE_ORDER[0]];
+    CACHE = null; CACHE_MAP = {}; CACHE_ORDER = []; CAP = CAP_STEP;
+    CAT_PERIOD_HINT = ""; AUDIT_HINT = ""; PERIOD_FALLBACK = null; LOAD_ERR = null;
+    renderSizeSeg();
+    renderCats();
+    renderPanel();
+    renderSummary();
+    renderBar();
+    load();
   }
 
   function renderCats() {
@@ -4591,7 +4702,7 @@
     if (!sites.length || !periods.length) return { items: [], sites: sites, periods: periods };
     var needPeriods = periodQueryLabels(MODE === "v" ? withBasePeriods(periods) : periods);
     var cats = sc.cats || (MODE === "c" ? activeCats() : []);
-    var filter = { sites: sites, periods: needPeriods };
+    var filter = { sites: sites, periods: needPeriods, sizeType: SIZETYPE };
     if (MODE === "c") {
       var _exp2 = [];
       cats.forEach(function (c) { _exp2 = _exp2.concat(catsOf(c)); });
@@ -5085,7 +5196,7 @@
     var cats = (MODE === "c" && activeCats().length) ? activeCats() : catsOf(catLabel);
     if (!cats.length) return [];
     var labels = [];
-    try { labels = await SBX_EV.rankPeriodsByCategory("event", "event", cats); } catch (e) { return []; }
+    try { labels = await SBX_EV.rankPeriodsByCategory("event", "event", cats, SIZETYPE); } catch (e) { return []; }
     labels = (labels || []).map(pLabel);
     return sortPeriods((labels || []).filter(periodVisible));
   }
@@ -5244,9 +5355,21 @@
     }
 
     /* 节点榜只读 event_batches（与榜单台账完全分开）：节点名 + 节点日期都从这里来 */
+    /* 20261204A：链接参数 st=plus 可直达大码页签（后台「实时预览」用） */
     try {
-      FACETS = await SBX_EV.eventFacets("event");
-    } catch (e) { FACETS = { sites: [], periods: [], categories: [] }; }
+      var _stq = new URLSearchParams(location.search).get("st");
+      if (_stq === "plus" || _stq === "standard") SIZETYPE = _stq;
+    } catch (e) { /* 无参数时忽略 */ }
+    /* 20261204A：标码 / 大码各取一套 facets（节点 + 类目 + 节点日期） */
+    var _fStd = null, _fPlus = null;
+    try { _fStd = await SBX_EV.eventFacets("event", "standard"); } catch (e) { _fStd = null; }
+    try { _fPlus = await SBX_EV.eventFacets("event", "plus"); } catch (e) { _fPlus = null; }
+    if (!_fStd) {
+      try { _fStd = await SBX_EV.eventFacets("event"); } catch (e) { _fStd = null; }
+    }
+    SIZEFACETS.standard = _fStd || { sites: [], periods: [], categories: [], periodDates: {} };
+    SIZEFACETS.plus = _fPlus || { sites: [], periods: [], categories: [], periodDates: {} };
+    FACETS = cloneFacets(SIZEFACETS[SIZETYPE]);
     FACETS.periodDates = FACETS.periodDates || {};
     FACETS.order = SBX_EV.sortNodes(FACETS.periods || [], FACETS.periodDates);
     /* 20261122Z-2：批次表读不到、或批次里没存下维度时，筛选项会缺（常见是节点全空）
@@ -5263,17 +5386,7 @@
       } catch (e) { /* 兜底失败就照原样走空态 */ }
     }
     /* 类目菜单只显示标准名：把平台全路径名合并到同一类，菜单不再出现一堆长名字 */
-    RAW_CATS = (FACETS.categories || []).slice();
-    CAT_MAP = {};
-    (function () {
-      var merged = [];
-      RAW_CATS.forEach(function (c) {
-        var n = normCatName(c) || "其他";
-        if (!CAT_MAP[n]) { CAT_MAP[n] = []; merged.push(n); }
-        if (CAT_MAP[n].indexOf(c) < 0) CAT_MAP[n].push(c);
-      });
-      FACETS.categories = merged;
-    })();
+    rebuildCats(FACETS.categories);
     /* 后台可以控制哪些国家站点 / 节点在前台展示：整页统一过滤（筛选项、默认值、地区分组、分享链接都跟着走） */
     /* 图案印花款前台展示开关：关掉时含印花图案的款不参与榜单、统计与报告 */
     try {
@@ -5289,16 +5402,7 @@
     /* 20261129P：先留一份「原始写法」，查询时按它把 W48、节点名带日期等一起匹配 */
     RAW_PERIODS = (FACETS.periods || []).slice();
     /* 节点名原样去重（不做「节点」归一）：重复只留一个，顺序按节点日期 */
-    (function () {
-      var seen = {}, out = [];
-      (FACETS.periods || []).forEach(function (v) {
-        var k = pLabel(v);
-        if (!k || seen[k]) return;
-        seen[k] = 1; out.push(k);
-      });
-      FACETS.order = SBX_EV.sortNodes(out, FACETS.periodDates);
-      FACETS.periods = sortPeriods(out);
-    })();
+    rebuildPeriods(FACETS.periods, FACETS.periodDates);
     FACETS.categories = FACETS.categories || [];
 
     /* 国家站点（地区）以后台「站点管理」里我自定义的清单为准。
@@ -5330,6 +5434,11 @@
     }
     _defined.forEach(_pushSite);
     _dataSites.forEach(_pushSite);
+    /* 20261204A：另一套（标码/大码）里出现过的站点也列出来，
+       切页签时站点菜单不会因为「这一套没有该站点」而缩水 */
+    [SIZEFACETS.standard, SIZEFACETS.plus].forEach(function (f) {
+      ((f && f.sites) || []).forEach(_pushSite);
+    });
     if (!_use.length) {
       try {
         var _its = (typeof SBX_EV.rankItemSites === "function") ? await SBX_EV.rankItemSites("event") : [];
@@ -5401,6 +5510,8 @@
     else if (MODE === "c") COLS = Math.max(1, Math.min(CAT_MAX, activeCats().length || COLS));
     else COLS = Math.max(2, Math.min(COLS_MAX, SEL_SITES.length || COLS));
 
+    bindSizeSeg();
+    renderSizeSeg();
     renderCats();
     renderPanel();
     renderSummary();
@@ -5452,7 +5563,7 @@
     var items = (CACHE && CACHE.items) ? CACHE.items.filter(hitTags) : [];
     var sizeMap = { s: "小图", m: "中图", l: "大图" };
     return {
-      zone: "营销节点榜",
+      zone: SIZETYPE === "plus" ? "营销节点榜（大码）" : "营销节点榜",
       cat: MODE === "c" ? activeCats().join(" / ") : (CAT || ALL),
       modeLabel: MODE === "h" ? "横向 · 国家对比（多国 × 单节点）"
         : (MODE === "c" ? "横向 · 类目对比（单节点 × 多类目）" : "纵向 · 时间对比（单国 × 多节点）"),

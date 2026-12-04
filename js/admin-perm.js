@@ -12,6 +12,20 @@
    权限管理本身就是排查传图问题的地方，这里留一处版本标记，便于核对上线是否到位。 */
 let permUsers = [];
 
+/* ---------- 版本标记（20261129Z） ----------
+   本项目 js / css 是按 ?v=xxx 做「一年不变」的强缓存，所以「文件替换了但页面还跑旧脚本」
+   是这类后台问题最常见的原因。这里把脚本自己的版本号直接画在「前台导出权限」标题上，
+   顺便读一下自己被引用的 ?v= —— 两个数字对不上，就说明 admin.html 没跟着更新。
+   没有这行字 = 浏览器跑的还是老脚本（老脚本里没有这段代码）。 */
+const PERM_BUILD = "20261204A";
+const PERM_SRC_VER = (function () {
+  try {
+    const s = (document.currentScript && document.currentScript.src) || "";
+    const m = s.match(/[?&]v=([^&]+)/);
+    return m ? m[1] : "";
+  } catch (e) { return ""; }
+})();
+
 // 用户级可见专区的可选项（与全局「前台访问设置」的专区集合一致）
 // 可勾选的专区（内置若干 + 超管在「专区管理」新增的）；随 ZONE_DEFS 动态同步
 let PERM_ZONES = [
@@ -59,7 +73,7 @@ function syncPermZones() {
 // 否则超管勾了却在前台找不到按钮，又是一次「后台配了、前台不生效」。
 const PERM_EXPORT_ZONES = [
   { key: "rank", label: "趋势上升榜" },
-  /* 20261129Y：营销节点榜（event.html）早已接入导出（view-export.js 的 LABELS /
+  /* 20261129Z：营销节点榜（event.html）早已接入导出（view-export.js 的 LABELS /
      TEXT_KEEP_ZONES 里都有 event，页面也调了 VX.boot("event")），唯独这张勾选清单
      漏登记 —— 结果超管在后台找不到这个专区，前台永远不给按钮。补上即可。 */
   { key: "event", label: "营销节点榜" },
@@ -528,6 +542,13 @@ function renderPermEditExport(checked, containerId) {
       lab.appendChild(cb); lab.appendChild(document.createTextNode(z.label));
       box.appendChild(lab);
     });
+    /* 版本自证：能看见这行字，说明跑的就是带「营销节点榜」的这一版；
+       括号里出现「引用 ?v=…」，说明 HTML 还是旧的（js 换了、html 没换）。 */
+    const badge = document.getElementById("perm-export-ver");
+    const txt = "脚本 v" + PERM_BUILD + " · 共 " + PERM_EXPORT_ZONES.length + " 项"
+      + (PERM_SRC_VER && PERM_SRC_VER !== PERM_BUILD ? " · 页面引用 ?v=" + PERM_SRC_VER + "（admin.html 未更新）" : "");
+    if (badge) { badge.textContent = "（" + txt + "）"; badge.style.color = (PERM_SRC_VER && PERM_SRC_VER !== PERM_BUILD) ? "#c0392b" : ""; }
+    try { console.log("[前台导出权限] " + txt + " · " + PERM_EXPORT_ZONES.map(z => z.key).join(",")); } catch (e) {}
   }
 
 function closePermEditModal() {
