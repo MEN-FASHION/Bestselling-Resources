@@ -129,10 +129,10 @@
     if (!_fac) { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
     msg(el, "正在读取类目 / 期次…");
     try {
-      /* 20261204D：节点榜的类目 / 节点清单也按尺码取（标码、大码各一套，别把标码类目带进大码） */
+      /* 20261204E：类目 / 期次清单也按尺码取（标码、大码各一套，别把标码类目带进大码） */
       var f = (z.api === "SBX_EV")
         ? (await S.eventFacets(z.ptype, st.size || "standard") || {})
-        : (await S.rankFacetsBySource(z.key, z.ptype) || {});
+        : (await S.rankFacetsBySource(z.key, z.ptype, st.size || "standard") || {});
       st.cats = (f.categories || []).slice().sort();
       /* 20261129R：节点名原样（黑五 / 2026双11 都是人写的名字，不能归一成「第N周」） */
       st.periods = (z.ptype === "event")
@@ -142,7 +142,7 @@
       fill(el.querySelector(".pp-cat"), st.cats, "全部类目", st.cat);
       fill(el.querySelector(".pp-period"), st.periods, z.ptype === "event" ? "全部节点" : "全部期次", st.period);
       fill(el.querySelector(".pp-site"), st.sites, "全部站点", st.site);
-      var szTail = (z.api === "SBX_EV") ? ("（" + (st.size === "plus" ? "大码" : st.size === "" ? "标码+大码" : "标码") + "）") : "";
+      var szTail = "（" + (st.size === "plus" ? "大码" : st.size === "" ? "标码+大码" : "标码") + "）";
       msg(el, "可选 " + st.cats.length + " 个类目 · " + st.periods.length + " 个" + (z.ptype === "event" ? "节点" : "期次") + "；留空＝全部" + szTail, true);
     } catch (e) {
       msg(el, "类目 / " + (z.ptype === "event" ? "节点" : "期次") + "读取失败，请重试", false);
@@ -160,9 +160,9 @@
     st.cat = (el.querySelector(".pp-cat").value || "").trim();
     st.period = (el.querySelector(".pp-period").value || "").trim();
     st.site = (el.querySelector(".pp-site").value || "").trim();
-    /* 20261204D：尺码筛选（只有营销节点榜有这套）—— 空 = 标码 + 大码一起读 */
+    /* 20261204E：尺码筛选（趋势上升榜 / 上新节奏 / 营销节点榜都有）—— 空 = 标码 + 大码一起读 */
     var _szSel = el.querySelector(".pp-size");
-    st.size = (z.api === "SBX_EV" && _szSel) ? String(_szSel.value) : "";
+    st.size = _szSel ? String(_szSel.value) : "";
     if (st.size === "plus") {
       var _ready = null;
       try { if (S && typeof S.sizeColumnReady === "function") _ready = await S.sizeColumnReady(); } catch (e) { _ready = null; }
@@ -189,8 +189,8 @@
         category: st.cat || undefined,
         periods: st.period ? [st.period] : undefined,
         sites: (useSite && st.site) ? [st.site] : undefined,
-        /* 20261204D：尺码筛选（节点榜独有）。空 = 两套一起读；其余只读那一套 */
-        sizeType: (z.api === "SBX_EV" && st.size) ? st.size : undefined,
+        /* 20261204E：尺码筛选。空 = 两套一起读；其余只读那一套 */
+        sizeType: st.size || undefined,
         max: 20000
       });
     }
@@ -214,7 +214,7 @@
       }
       rows = (rows || []).filter(function (r) { return r && r.image_url; });
       if (!rows.length) {
-        var tip = (z.api === "SBX_EV" && st.size === "plus")
+        var tip = (st.size === "plus")
           ? "大码下这个组合没有图（大码要单独导过才有；标码的图不会算进大码）。可换「标码 + 大码」，或把类目 / 节点 / 站点留空再试。"
           : "这个组合下没有图。试试把类目 / " + (z.ptype === "event" ? "节点" : "期次") + " / 站点留空，或确认这一次确实传过。";
         msg(el, tip, false);
@@ -243,20 +243,19 @@
     ST[key] = { cat: "", period: "", site: "", size: "standard", busy: false, cats: [], periods: [], sites: [] };
     var z = ZONES[key];
 
-    /* 20261204D：营销节点榜的往期补标要能按「标码 / 大码」筛（两套数据、两套类目都要分家） */
-    var sizeSel = (z.api === "SBX_EV")
-      ? ('<label>尺码<select class="pp-size">' +
-           '<option value="standard" selected>标码</option>' +
-           '<option value="plus">大码</option>' +
-           '<option value="">标码 + 大码</option>' +
-         '</select></label>')
-      : "";
+    /* 20261204E：三个专区的往期补标都能按「标码 / 大码」筛（两套数据、两套类目都要分家） */
+    var sizeSel =
+      '<label>尺码<select class="pp-size">' +
+        '<option value="standard" selected>标码</option>' +
+        '<option value="plus">大码</option>' +
+        '<option value="">标码 + 大码</option>' +
+      '</select></label>';
 
     el.innerHTML =
       '<div class="pp-card">' +
         '<div class="pp-card-head">' +
           '<b>印花补标 · 往期</b>' +
-          '<span class="pp-ver">v20261204D</span>' +
+          '<span class="pp-ver">v20261204E</span>' +
           '<span class="pp-card-sub">' + esc(z.label) + '：按类目 / ' + (z.ptype === "event" ? "节点" : "期次") + '把<b>以前传过的表</b>读出来，逐张勾「是不是印花」，不用重传表格</span>' +
         '</div>' +
         '<div class="pp-card-row">' +

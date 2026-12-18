@@ -52,6 +52,13 @@
     return String(x == null ? "" : x).replace(/\s+/g, " ").trim();
   }
   var RAW_CATS = [];      /* 库里真实的类目名（可能很脏） */
+  /* 20261204E：尺码类型（标码 / 大码）—— 与营销节点榜同一口径。
+     切换用「带参数重进本页」的方式（?stype=plus）：状态最干净，缓存/列/类目全部重新按新尺码算，
+     不会出现「大码页里还留着标码的类目/期次」。 */
+  var SIZETYPE = "standard";
+  var SIZEFACETS = {};    /* { standard:{...}, plus:{...} } */
+  var SIZECOLS = null;    /* 库有没有尺码列（没有 → 大码按空数据处理） */
+  function sizeTypeLabel(v) { return (v === "plus") ? "大码" : "标码"; }
   var CAT_MAP = {};       /* 标准名 → 原始类目名数组 */
   function catsOf(label) {
     var k = String(label || "");
@@ -72,7 +79,7 @@
   /* 20261129R：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些期次 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过期次时记下来，工具条上说明
-  var BUILD = "20261204D";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261204E";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -727,7 +734,7 @@
     var cat = (catOverride === undefined ? CAT : catOverride);
     /* 缓存键用「取数范围」而不是「显示范围」：纵向 / 类目对比不看站点取数，
        所以在站点之间切换时直接命中同一份缓存，秒出图，也不会重复请求。 */
-    return [cat, MODE, SEL_GROUP || "", (sites ? sites.join("|") : "*"), periods.join("|"), cats.join("|")].join("\u00a7");
+    return [cat, MODE, SEL_GROUP || "", (sites ? sites.join("|") : "*"), periods.join("|"), cats.join("|"), SIZETYPE].join("\u00a7");
   }
 
   /* 报告/类目对比需要的"基线周"：纵向与类目对比都要多取上一周做对比 */
@@ -788,7 +795,7 @@
       CAT_PF_SEEN[key] = 1;
       var periods = activePeriods();
       if (!periods.length) { CAT_PF_ON = false; return; }
-      var filter = { sites: (function () { var fs = fetchSites(); return (fs && fs.length) ? fs : undefined; })(), periods: periodQueryLabels(needPeriodsFor(periods)), category: c, cols: REL_COLS, source: "rank" };
+      var filter = { sites: (function () { var fs = fetchSites(); return (fs && fs.length) ? fs : undefined; })(), periods: periodQueryLabels(needPeriodsFor(periods)), category: c, cols: REL_COLS, source: "rank", sizeType: SIZETYPE };
       Promise.resolve()
         .then(function () { return SBX.listRankItems(filter); })
         .then(function (rows) {
@@ -821,7 +828,7 @@
     /* 纵向 / 类目对比都要拿到「上一周」的数据做基线，一并取回但不单独成列 */
     var needPeriods = periodQueryLabels(needPeriodsFor(periods));
     /* 20261113B：只读「趋势上升榜」这一域的数据，不再与上新节奏 / 标题组词台混读 */
-    var filter = { sites: (sites && sites.length) ? sites : undefined, periods: needPeriods, cols: REL_COLS, source: "rank" };
+    var filter = { sites: (sites && sites.length) ? sites : undefined, periods: needPeriods, cols: REL_COLS, source: "rank", sizeType: SIZETYPE };
     if (MODE === "c") {
       var _exp = [];
       cats.forEach(function (c) { _exp = _exp.concat(catsOf(c)); });
@@ -4565,7 +4572,7 @@
     if (!sites.length || !periods.length) return { items: [], sites: sites, periods: periods };
     var needPeriods = periodQueryLabels(MODE === "v" ? withBasePeriods(periods) : periods);
     var cats = sc.cats || (MODE === "c" ? activeCats() : []);
-    var filter = { sites: sites, periods: needPeriods };
+    var filter = { sites: sites, periods: needPeriods, sizeType: SIZETYPE };
     if (MODE === "c") {
       var _exp2 = [];
       cats.forEach(function (c) { _exp2 = _exp2.concat(catsOf(c)); });
@@ -5221,17 +5228,32 @@
 
     /* 期次按「周度」筛：月度数据（上新节奏专区）与周度共用同一张表，
        不筛的话周度页的期次里会冒出「2026年10月」这种月份，与页面口径不符。 */
+    /* 20261204E：先定尺码（?stype=plus → 大码，默认标码），再按尺码取筛选项 */
     try {
-      FACETS = (typeof SBX.rankFacetsBySource === "function")
-        ? await SBX.rankFacetsBySource("rank", "week")
-        : (typeof SBX.rankFacetsByType === "function" ? await SBX.rankFacetsByType("week") : await SBX.rankFacets());
-    } catch (e) { FACETS = { sites: [], periods: [], categories: [] }; }
+      var _stq = new URLSearchParams(location.search).get("stype");
+      if (_stq === "plus" || _stq === "standard") SIZETYPE = _stq;
+    } catch (e) { /* 无参数忽略 */ }
+    try { SIZECOLS = (typeof SBX.sizeColumnReady === "function") ? await SBX.sizeColumnReady() : null; } catch (e) { SIZECOLS = null; }
+    SIZEFACETS = {};
+    for (var _szI = 0; _szI < 2; _szI++) {
+      var _szK = _szI ? "plus" : "standard";
+      var _f = null;
+      try {
+        _f = (typeof SBX.rankFacetsBySource === "function")
+          ? await SBX.rankFacetsBySource("rank", "week", _szK)
+          : (typeof SBX.rankFacetsByType === "function" ? await SBX.rankFacetsByType("week") : await SBX.rankFacets());
+      } catch (e) { _f = null; }
+      SIZEFACETS[_szK] = _f || { sites: [], periods: [], categories: [] };
+    }
+    FACETS = JSON.parse(JSON.stringify(SIZEFACETS[SIZETYPE] || { sites: [], periods: [], categories: [] }));
+    renderSizeSeg();
+    bindSizeSeg();
     /* 20261122Z-2：批次表读不到、或批次里没存下维度时，筛选项会缺（常见是期次全空）
        → 整页空白。这时直接从条目表聚合一次（同一份数据，换个来源），缺什么补什么。 */
     if (!(FACETS.periods || []).length) {
       try {
         var _fb = (typeof SBX.rankItemFacets === "function")
-          ? await SBX.rankItemFacets("rank", "week") : null;
+          ? await SBX.rankItemFacets("rank", "week", SIZETYPE) : null;
         if (_fb) {
           if ((_fb.periods || []).length) FACETS.periods = _fb.periods;
           if (!(FACETS.sites || []).length && (_fb.sites || []).length) FACETS.sites = _fb.sites;
@@ -5406,6 +5428,55 @@
     } else if (!logged && box && !CACHE.items.length) {
       if (box) box.innerHTML = '<div class="rk-empty">暂无可查看的数据。</div>';
     }
+  }
+
+  /* ---------------- 20261204E：标码 / 大码 切换 ----------------
+   * 两个尺码是两套数据（各自台账、各自类目、各自期次）。
+   * 切换用「带 ?stype= 重进本页」：缓存、列数、类目、期次全部按新尺码重新算，状态最干净。 */
+  function renderSizeSeg() {
+    var box = document.getElementById("rk-size-seg");
+    if (!box) return;
+    ["standard", "plus"].forEach(function (v) {
+      var b = box.querySelector('[data-size-type="' + v + '"]');
+      if (!b) return;
+      b.className = (v === SIZETYPE) ? "active" : "";
+      b.setAttribute("aria-pressed", v === SIZETYPE ? "true" : "false");
+    });
+    var note = document.getElementById("rk-size-note");
+    if (!note) return;
+    var has = !!((SIZEFACETS.plus || {}).periods || []).length;
+    if (SIZETYPE === "plus" && !has) {
+      if (SIZECOLS && SIZECOLS.items === false) {
+        note.textContent = "大码暂不可用：数据库还没执行尺码补丁（sql/patch_20261204A_size_type.sql），执行之前大码一律按空数据处理，不会显示标码的内容。";
+      } else {
+        note.textContent = "还没有大码数据：到后台「趋势上升榜」把「尺码类型」选成大码再导入即可（大码的类目是单独一套，需要哪个点「自定义添加」加一个）。";
+      }
+      note.classList.remove("hidden");
+    } else if (SIZETYPE === "plus") {
+      note.textContent = "当前看的是「大码」数据（与标码是分开的两套）";
+      note.classList.remove("hidden");
+    } else {
+      note.textContent = "";
+      note.classList.add("hidden");
+    }
+  }
+
+  function bindSizeSeg() {
+    var box = document.getElementById("rk-size-seg");
+    if (!box || box.getAttribute("data-bound") === "1") return;
+    box.setAttribute("data-bound", "1");
+    box.addEventListener("click", function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest("[data-size-type]") : null;
+      if (!t) return;
+      var next = (t.getAttribute("data-size-type") === "plus") ? "plus" : "standard";
+      if (next === SIZETYPE) return;
+      var q = new URLSearchParams(location.search);
+      if (next === "plus") q.set("stype", "plus"); else q.delete("stype");
+      /* 换尺码后原来选的类目 / 期次 / 站点在另一套里通常不存在，全部清掉重来 */
+      q.delete("cat"); q.delete("periods"); q.delete("sites"); q.delete("cats"); q.delete("group");
+      var qs = q.toString();
+      location.href = location.pathname + (qs ? ("?" + qs) : "") + (location.hash || "");
+    });
   }
 
   /* ---------------- 生成报告（PDF / PPT）用的桥接 ----------------

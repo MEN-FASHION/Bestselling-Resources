@@ -67,9 +67,9 @@ ok("无站点维度时自动从国家对比切回时间对比", /if \(MODE === "
 
 console.log("B、批次聚合为空 → 从条目表兜底聚合");
 
-const itemFacetsSrc = cutFn(SB, "async rankItemFacets(src, periodType)").replace("async rankItemFacets(", "async function rankItemFacets(");
+const itemFacetsSrc = cutFn(SB, "async rankItemFacets(src, periodType, sizeType)").replace("async rankItemFacets(", "async function rankItemFacets(");
 ok("条目兜底聚合函数存在", !!itemFacetsSrc);
-ok("前台 boot 里会调用它（期次为空时）", /rankItemFacets\("rank", "week"\)/.test(RANK));
+ok("前台 boot 里会调用它（期次为空时）", /rankItemFacets\("rank", "week", SIZETYPE\)/.test(RANK));
 
 function makeRows() {
   const rows = [];

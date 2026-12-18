@@ -466,18 +466,62 @@
     });
   }
 
+  /* 20261204E：尺码类型（标码 / 大码），与营销节点榜、趋势上升榜同一口径 */
+  function curRmSize() {
+    const el = document.querySelector('input[name="rm-size"]:checked');
+    return (el && el.value === "plus") ? "plus" : "standard";
+  }
+  function rmSizeLabel(v) { return v === "plus" ? "大码" : "标码"; }
+  /* 20261204E：类目选择按尺码分别记住 —— 标码、大码各记各的，切回来还是上次那个 */
+  function rmCatMemo(v) {
+    try {
+      const k = "sb.rhythm.pickCat." + curRmSize();
+      if (v === undefined) return localStorage.getItem(k) || "";
+      localStorage.setItem(k, String(v || ""));
+    } catch (e) { /* 隐私模式忽略 */ }
+    return "";
+  }
+  function batchSize(b) { return (b && b.size_type === "plus") ? "plus" : "standard"; }
+
   /* ---------- 类目下拉（复用「类目管理」，可自定义添加） ---------- */
   async function loadRankCats() {
-    try { rankCats = await SB.listActiveCats(); } catch (e) { rankCats = []; }
+    const sz = curRmSize();
+    try {
+      rankCats = (sz === "plus") ? await SB.listSizeCats("plus") : await SB.listActiveCats();
+    } catch (e) { rankCats = []; }
     const sel = $("#rm-cat");
     if (!sel) return;
-    const keep = sel.value;
+    const keep = sel.value || rmCatMemo();
     const CATS = window.CAT_SEARCH;
     let favs = [];
-    try { favs = await SB.myFavCats(); } catch (e) { favs = []; }
+    if (sz !== "plus") { try { favs = await SB.myFavCats(); } catch (e) { favs = []; } }
     const ordered = CATS ? CATS.sortCats(rankCats, favs) : rankCats.map(n => ({ name: n, fav: false }));
-    sel.innerHTML = '<option value="">请选择类目…</option>' +
+    sel.innerHTML = (sz === "plus"
+      ? (rankCats.length
+          ? '<option value="">大码类目（必选，可留空按表格类目列）…</option>'
+          : '<option value="">大码暂无类目：点「自定义添加」加一个</option>')
+      : '<option value="">请选择类目…</option>') +
       ordered.map(o => '<option value="' + escAttr(o.name) + '">' + (o.fav ? "★ " : "") + escHtml(o.name) + '</option>').join("");
+    /* 口径提示：让「为什么大码只有几个类目」一眼看明白 */
+    try {
+      const fld = sel.closest(".rank-field") || sel.parentNode;
+      let hint = fld ? fld.querySelector(".rank-size-cat-hint") : null;
+      if (fld && !hint) {
+        hint = document.createElement("span");
+        hint.className = "hint rank-size-cat-hint";
+        hint.style.display = "block"; hint.style.marginTop = "4px";
+        fld.appendChild(hint);
+      }
+      if (hint) {
+        hint.textContent = (sz === "plus")
+          ? (rankCats.length
+              ? "大码类目单独一套（共 " + ordered.length + " 个），只在大码里出现，不影响标码"
+              : "大码类目单独一套，默认是空的：需要哪个就点「自定义添加」加一个")
+          : "标码类目沿用「标签管理 → 前台类目」那一套";
+      }
+      const addBtn = $("#rm-cat-add");
+      if (addBtn) addBtn.textContent = (sz === "plus") ? "自定义添加（大码）" : "自定义添加";
+    } catch (e) { /* 纯提示，失败忽略 */ }
     if (keep && rankCats.indexOf(keep) >= 0) sel.value = keep;
     // 类目很多时先搜再选；搜索只隐藏不匹配项，不动已选中的值
     if (CATS) {
@@ -856,6 +900,8 @@
     const periodType = "month";
     const periodLabel = ($("#rm-period-label").value || "").trim();
     const category = ($("#rm-cat").value || "").trim();
+    /* 20261204E：这一批属于「标码」还是「大码」—— 前台两个按钮按它分家 */
+    const sizeType = curRmSize();
     if (!periodLabel) { sbToast(periodType === "month" ? "请先用日历选择月份" : "请先用日历选择某一周", false); return; }
     if (!category) { sbToast("请选择类目", false); return; }
     const defaults = [...document.querySelectorAll('#rm-site-defaults input[type="checkbox"]:checked')].map(c => c.value);
@@ -901,7 +947,7 @@
     if (btn) { btn.disabled = true; btn.textContent = "导入中…"; }
     try {
       /* 20261113B：上新节奏有独立数据域，写入 / 清空 / 查重只在 rhythm 域内进行 */
-      const slot = { periodType: periodType, periodLabel: periodLabel, category: category, sites: slotSites, source: "rhythm" };
+      const slot = { periodType: periodType, periodLabel: periodLabel, category: category, sites: slotSites, source: "rhythm", sizeType: sizeType };
       let cleared = { items: 0, batches: 0 };
       let skippedExisting = 0;
       let list = rowsOut;
@@ -917,9 +963,9 @@
         skippedExisting = f.skipped;
       }
 
-      const batchId = await SB.createRankBatch({ periodType: periodType, periodLabel: periodLabel, category: category, site: batchSite, source: "rhythm" });
+      const batchId = await SB.createRankBatch({ periodType: periodType, periodLabel: periodLabel, category: category, site: batchSite, source: "rhythm", sizeType: sizeType });
       const rows = list.map(r => {
-        const o = Object.assign({}, r, { batch_id: batchId, source: "rhythm" });
+        const o = Object.assign({}, r, { batch_id: batchId, source: "rhythm", size_type: sizeType });
         delete o.pos; delete o.sales; delete o._posSrc;   /* 辅助列，库里没有这两列 */
         o.flag_opportunity = !!r.flag_opportunity;
         o.flag_hot = !!r.flag_hot;
@@ -988,7 +1034,9 @@
   }
   function batchSlotKey(b) {
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
-      batchSites(b).slice().sort().join("|")].join("\u0001");
+      batchSites(b).slice().sort().join("|"),
+      /* 20261204E：标码 / 大码是两套数据，同一槽位的条数不能合并算 */
+      batchSize(b)].join("\u0001");
   }
   function batchPeriodKey(b) {
     return ((b && b.period_type) || "week") + "\u0001" + ((b && b.period_label) || "");
@@ -1008,6 +1056,7 @@
           n = await countFn({
             periodType: b.period_type || "week", periodLabel: b.period_label || "",
             category: b.category || "", sites: batchSites(b),
+            sizeType: batchSize(b),
           });
         } catch (e) { n = null; }
         bySlot[sk] = (typeof n === "number" && isFinite(n)) ? n : null;
@@ -1091,7 +1140,7 @@
       const main = document.createElement("span");
       main.className = "rank-batch-main";
       if (!can) main.classList.add("is-readonly");
-      main.textContent = (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
+      main.textContent = ((b.size_type === "plus") ? "【大码】" : "【标码】") + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
       const own = document.createElement("span");
       own.className = "rank-batch-owner" + (can ? "" : " is-other");
       own.textContent = " · 上传人 " + (batchOwner(b) || "历史数据") + (can ? "" : "（不可改动）");
@@ -1136,7 +1185,24 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      act.appendChild(dtBtn); act.appendChild(ren); act.appendChild(del);
+      /* 20261204E：把这一批改成「大码 / 标码」（只改台账归类，不动图片数据） */
+      const szBtn = document.createElement("button");
+      szBtn.type = "button"; szBtn.className = "btn-ghost small"; szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
+      szBtn.disabled = !can;
+      szBtn.title = can ? "只改这一批的尺码归类：前台左侧「标码 / 大码」按钮按它分开显示" : denyTip(1);
+      szBtn.onclick = async () => {
+        if (!can) { sbToast(denyTip(1), false); return; }
+        const to = (b.size_type === "plus") ? "standard" : "plus";
+        const toName = (to === "plus") ? "大码" : "标码";
+        if (!(await uiConfirm("把这一批「" + b.period_label + " · " + b.category + "」改成「" + toName + "」？\n前台左侧的「标码 / 大码」按钮会按新归类分开显示，图片数据不动。"))) return;
+        try {
+          await SB.setRankBatchSize(b.id, to);
+          await loadRankBatches(); rankPreviewRefresh();
+          sbToast("已改为「" + toName + "」", true);
+        } catch (e) { sbToast((e && e.message) || "修改失败", false); }
+      };
+
+      act.appendChild(dtBtn); act.appendChild(ren); act.appendChild(szBtn); act.appendChild(del);
       row.appendChild(main); row.appendChild(act);
       box.appendChild(row);
     });
@@ -1247,6 +1313,8 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
+    /* 20261204E：预览跟着「标码 / 大码」走 */
+    if (curRmSize() === "plus") q.push("stype=plus");
     return "rhythm.html?" + q.join("&");
   }
   function rankPreviewRefresh() {
@@ -1336,12 +1404,39 @@
 
     const catAdd = $("#rm-cat-add");
     if (catAdd) catAdd.onclick = async () => {
-      const v = (await uiPrompt("输入新类目名称（将同步到「标签管理 → 前台类目」）：") || "").trim();
+      /* 权限守门：新增类目只有超级管理员可操作（标码 / 大码都要守） */
       if (!(typeof window.isTagSuper === "function" && window.isTagSuper())) {
         sbToast("无权限：新增类目只有超级管理员可操作", false);
         return;
       }
-
+      /* 20261204E：大码有自己的类目池 —— 加进来只在大码出现，不动标码字典 */
+      if (curRmSize() === "plus") {
+        const v = (await uiPrompt("输入新的大码类目名称（只在大码里出现，不影响标码）；\n输入已存在的名字则从大码类目里移除它。") || "").trim();
+        if (!v) return;
+        let exist = false;
+        try { exist = (await SB.listSizeCats("plus")).indexOf(v) >= 0; } catch (e) { exist = false; }
+        if (exist) {
+          const yes = (typeof uiConfirm === "function")
+            ? await uiConfirm("大码类目「" + v + "」已存在，要从大码类目列表里移除吗？（已导入的大码数据不会被删）")
+            : true;
+          if (!yes) return;
+          try {
+            await SB.removeSizeCat("plus", v);
+            await loadRankCats();
+            sbToast("已从大码类目里移除「" + v + "」（已导入的数据不受影响）", true);
+          } catch (e) { sbToast((e && e.message) || "移除失败", false); }
+          return;
+        }
+        try {
+          await SB.addSizeCat("plus", v);
+          await loadRankCats();
+          const sel0 = $("#rm-cat");
+          if (sel0) sel0.value = v;
+          sbToast("已新增大码类目「" + v + "」（只在大码里出现，标码不受影响）", true);
+        } catch (e) { sbToast((e && e.message) || "新增失败", false); }
+        return;
+      }
+      const v = (await uiPrompt("输入新类目名称（将同步到「标签管理 → 前台类目」）：") || "").trim();
       if (!v) return;
       try {
         await SB.addCategory(v);
@@ -1351,6 +1446,20 @@
         sbToast("已新增类目「" + v + "」", true);
       } catch (e) { sbToast((e && e.message) || "新增类目失败", false); }
     };
+
+    /* 20261204E：切换「标码 / 大码」= 换一套类目池；切过去先把旧选择清掉（两套类目不通用） */
+    document.querySelectorAll('input[name="rm-size"]').forEach((r) => {
+      if (r.getAttribute("data-bound") === "1") return;
+      r.setAttribute("data-bound", "1");
+      r.addEventListener("change", async () => {
+        const sel = $("#rm-cat");
+        if (sel) sel.value = "";
+        rmCatMemo("");
+        await loadRankCats();
+        if (rankParsed) renderRankPreview();
+        rankPreviewRefresh();
+      });
+    });
 
     const file = $("#rm-file");
     if (file) file.onchange = onRankFileChange;
@@ -1415,6 +1524,8 @@
     const opts = Object.assign({
       scope: "todo", category: "", keyword: "", channel: "", period: "",
       periodType: "month", title: "上新节奏", tipSelector: "#rm-tag-export-tip",
+      /* 20261204E：导出只导当前选的这一尺码（标码 / 大码各导各的） */
+      sizeType: curRmSize(),
     }, { period: (perSel && perSel.value) || "" }, o || {});
     Promise.resolve(window.RankExport.all(btn, opts)).then((r) => {
       if (r && r.ok) {

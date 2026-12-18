@@ -69,7 +69,7 @@ function errHint(err, prefix) {
 window.SBX_EV = Object.create(window.SB || window.SBX || {});
 
 Object.assign(window.SBX_EV, {
-    /* 20261204D：尺码类型（standard 标码 / plus 大码）列探测。
+    /* 20261204E：尺码类型（standard 标码 / plus 大码）列探测。
        库里还没有这一列时不报错：标码照旧看全部历史数据，大码当作空集。 */
     async rankSizeColumn() {
       if (this._szColOk !== null && this._szColOk !== undefined) return this._szColOk;
@@ -91,14 +91,14 @@ Object.assign(window.SBX_EV, {
     _sizeCond(q, sizeType) {
       return sizeType === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
     },
-    /* 20261204D：尺码列是否已经就绪（前台 / 后台据此决定提示什么） */
+    /* 20261204E：尺码列是否已经就绪（前台 / 后台据此决定提示什么） */
     async sizeColumnReady() {
       let items = false, batches = false;
       try { items = !!(await this.rankSizeColumn()); } catch (e) { items = false; }
       try { batches = !!(await this.rankBatchSizeColumn()); } catch (e) { batches = false; }
       return { items: items, batches: batches };
     },
-    /* 20261204D：事故修复 —— 尺码列还没加时，「大码」必须当空集 / 拒绝写入。
+    /* 20261204E：事故修复 —— 尺码列还没加时，「大码」必须当空集 / 拒绝写入。
        以前这里退化成「不过滤」，后果有两个：
          1) 大码页把标码的数据整份读出来，看起来和标码"一模一样"；
          2) 覆盖导入 / 撤销按未过滤条件执行，会把标码的数据一起清掉。
@@ -145,10 +145,10 @@ Object.assign(window.SBX_EV, {
       };
       /* 20261113B：按数据域隔离（趋势上升榜 / 上新节奏 / 标题组词台） */
       const _srcOk = f.source ? await this.rankSourceColumn() : true;
-      /* 20261204D：尺码类型过滤（标码 / 大码） */
+      /* 20261204E：尺码类型过滤（标码 / 大码） */
       const _sizeType = f.sizeType ? String(f.sizeType) : "";
       const _sizeOk = _sizeType ? await this.rankSizeColumn() : false;
-      /* 20261204D：大码 + 尺码列还没加 → 直接当空集，不能再"不过滤"把标码数据当大码读出来 */
+      /* 20261204E：大码 + 尺码列还没加 → 直接当空集，不能再"不过滤"把标码数据当大码读出来 */
       if (await this._sizeBlocked(_sizeType, "item")) return [];
       const out = [];
       this._rankTruncated = false;
@@ -216,7 +216,7 @@ Object.assign(window.SBX_EV, {
       const srcOk = src ? await this.rankSourceColumn() : false;
       const szWant = sizeType ? String(sizeType) : "";
       const szOk = szWant ? await this.rankBatchSizeColumn() : false;
-      /* 20261204D：大码 + 台账没有尺码列 → 空集（否则大码页会显示整套标码的节点/类目） */
+      /* 20261204E：大码 + 台账没有尺码列 → 空集（否则大码页会显示整套标码的节点/类目） */
       if (szWant === "plus" && !szOk) return out;
       const per = {}, cats = {}, sites = {};
       try {
@@ -316,7 +316,7 @@ Object.assign(window.SBX_EV, {
         const probe = await _evClient().from("event_items").select("source").limit(1);
         if (probe.error) srcOk = false;
       } catch (e) { srcOk = false; }
-      /* 20261204D：这个兜底以前完全不带尺码，大码页一旦触发它就会把标码的节点/类目补上来。
+      /* 20261204E：这个兜底以前完全不带尺码，大码页一旦触发它就会把标码的节点/类目补上来。
          现在按尺码过滤；大码 + 没有尺码列 → 空集。 */
       const szWant = sizeType ? String(sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
@@ -393,7 +393,7 @@ Object.assign(window.SBX_EV, {
       const szWant = sizeType ? String(sizeType) : "";
       const szOk = szWant ? await this.rankBatchSizeColumn() : false;
       const cats = (categories || []).map((c) => String(c || "").trim()).filter(Boolean);
-      /* 20261204D：大码 + 台账没有尺码列 → 空集 */
+      /* 20261204E：大码 + 台账没有尺码列 → 空集 */
       if (szWant === "plus" && !szOk) return [];
       const map = new Map();
       try {
@@ -506,7 +506,7 @@ Object.assign(window.SBX_EV, {
       return list;
     },
     async createRankBatch(b) {
-      /* 20261204D：大码 + 尺码列还没加 → 拒绝写入。
+      /* 20261204E：大码 + 尺码列还没加 → 拒绝写入。
          否则 size_type 会被「缺列自愈」剔掉，大码数据静默存成标码，两套就彻底混了。 */
       if (await this._sizeBlocked((b && b.sizeType) || "", "batch")) {
         throw new Error("数据库还缺「尺码类型」列，无法区分标码/大码：请先在数据库执行 sql/patch_20261204A_size_type.sql 再导入");
@@ -519,7 +519,7 @@ Object.assign(window.SBX_EV, {
       };
       /* 20261113B：批次也要记数据域，后台台账才能按专区分开看 */
       if (b.source) payload.source = b.source;
-      /* 20261204D：批次记尺码类型（standard 标码 / plus 大码），前台左侧两个按钮按它分家 */
+      /* 20261204E：批次记尺码类型（standard 标码 / plus 大码），前台左侧两个按钮按它分家 */
       payload.size_type = (b.sizeType === "plus") ? "plus" : "standard";
       /* 节点日期（可空）：前台节点下拉按它排序，黑五不会被排在双11后面 */
       if (b.node_date) payload.node_date = b.node_date;
@@ -685,10 +685,10 @@ Object.assign(window.SBX_EV, {
       /* 20261113B：只清「本专区」的数据，另一专区同槽位的数据不动 */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204D：同一个类目 / 节点下「标码」和「大码」是两套数据，清理时不能互相删 */
+      /* 20261204E：同一个类目 / 节点下「标码」和「大码」是两套数据，清理时不能互相删 */
       const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
-      /* 20261204D：大码 + 没有尺码列 → 拒绝执行。否则条件不过滤，会把标码数据当成大码清掉 */
+      /* 20261204E：大码 + 没有尺码列 → 拒绝执行。否则条件不过滤，会把标码数据当成大码清掉 */
       if (await this._sizeBlocked(szWant, "item")) {
         throw new Error("数据库还缺「尺码类型」列，无法区分标码/大码：请先在数据库执行 sql/patch_20261204A_size_type.sql 再导入");
       }
@@ -713,7 +713,7 @@ Object.assign(window.SBX_EV, {
         let bq = _evClient().from("event_batches").select("id, site")
           .eq("period_type", periodType).eq("period_label", periodLabel).eq("category", category);
         if (src && srcOk) bq = this._srcCond(bq, src);
-        /* 20261204D：台账也只删同一尺码的，别把另一套的上传记录顺手删掉 */
+        /* 20261204E：台账也只删同一尺码的，别把另一套的上传记录顺手删掉 */
         if (szWant && szOk) bq = this._sizeCond(bq, szWant);
         const { data } = await bq;
         for (const b of (data || [])) {
@@ -734,7 +734,7 @@ Object.assign(window.SBX_EV, {
       const srcOk = src ? await this.rankSourceColumn() : true;
       const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
-      /* 20261204D：大码 + 没有尺码列 → 明确拒绝（否则查重查不到，会重复插入且分不开两套） */
+      /* 20261204E：大码 + 没有尺码列 → 明确拒绝（否则查重查不到，会重复插入且分不开两套） */
       if (await this._sizeBlocked(szWant, "item")) {
         throw new Error("数据库还缺「尺码类型」列，无法区分标码/大码：请先在数据库执行 sql/patch_20261204A_size_type.sql 再导入");
       }
@@ -764,7 +764,7 @@ Object.assign(window.SBX_EV, {
       const srcOk = src ? await this.rankSourceColumn() : true;
       const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
-      /* 20261204D：大码 + 没有尺码列 → 按 0 条算，绝不能把标码的条数当成大码 */
+      /* 20261204E：大码 + 没有尺码列 → 按 0 条算，绝不能把标码的条数当成大码 */
       if (await this._sizeBlocked(szWant, "item")) return 0;
       try {
         let q = _evClient().from("event_items").select("id", { count: "exact", head: true })
@@ -1147,10 +1147,10 @@ Object.assign(window.SBX_EV, {
       /* 20261113B：按数据域删除（撤销本次导入时不能连带清掉其它专区） */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204D：撤销只清「同一尺码类型」的数据，别把另一套（标码/大码）一起撤掉 */
+      /* 20261204E：撤销只清「同一尺码类型」的数据，别把另一套（标码/大码）一起撤掉 */
       const szWant = (o && o.sizeType) ? String(o.sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
-      /* 20261204D：大码 + 没有尺码列 → 拒绝执行，避免把标码数据撤销掉 */
+      /* 20261204E：大码 + 没有尺码列 → 拒绝执行，避免把标码数据撤销掉 */
       if (await this._sizeBlocked(szWant, "item")) {
         throw new Error("数据库还缺「尺码类型」列，无法区分标码/大码：请先在数据库执行 sql/patch_20261204A_size_type.sql 再撤销");
       }
@@ -1374,7 +1374,7 @@ window.SBX_EV.listEventItems = function (filter) {
 /* 节点下拉要按日期排：台账里可选的 node_date 一并带出来 */
 (function () {
   var raw = window.SBX_EV.rankFacetsBySource;
-  /* 20261204D：sizeType（standard 标码 / plus 大码）——
+  /* 20261204E：sizeType（standard 标码 / plus 大码）——
      两个页签各拿一套「节点 / 类目 / 站点」，历史没标尺码的数据算标码。 */
   window.SBX_EV.eventFacets = async function (periodType, sizeType) {
     var out = await raw.call(this, "event", periodType || "event", sizeType);
@@ -1406,7 +1406,7 @@ window.SBX_EV.listEventItems = function (filter) {
   };
 })();
 
-/* 20261204D：把某一批上传记录改成「标码 / 大码」。
+/* 20261204E：把某一批上传记录改成「标码 / 大码」。
    历史数据默认就是标码，个别批次想归到大码时用这里改（只改台账标记，不动图片数据）。 */
 window.SBX_EV.setEventBatchSize = async function (id, sizeType) {
   var bid = String(id || "").trim();

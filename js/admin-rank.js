@@ -497,25 +497,60 @@
      下一个值是「请选择类目…」或别的类目，导进去的类目和用户以为的不是同一个。
      现在：换过就记住；重建时即使它不在「类目管理」里，也补回一个选项，绝不静默丢。 */
   const RANK_CAT_KEY = "sb.rank.pickCat";
+  /* 20261204E：尺码类型（标码 / 大码），与营销节点榜同一口径：
+       标码用「标签管理 → 前台类目」那一套；大码用大码专属类目池（默认空，按需添加）。 */
+  function curRankSize() {
+    const el = document.querySelector('input[name="rank-size"]:checked');
+    return (el && el.value === "plus") ? "plus" : "standard";
+  }
+  function rankSizeLabel(v) { return v === "plus" ? "大码" : "标码"; }
   function rankCatMemo(v) {
     try {
-      if (v === undefined) return localStorage.getItem(RANK_CAT_KEY) || "";
-      localStorage.setItem(RANK_CAT_KEY, String(v || ""));
+      const k = RANK_CAT_KEY + "." + curRankSize();
+      if (v === undefined) return localStorage.getItem(k) || "";
+      localStorage.setItem(k, String(v || ""));
     } catch (e) { /* 隐私模式忽略 */ }
     return "";
   }
 
   async function loadRankCats() {
-    try { rankCats = await SB.listActiveCats(); } catch (e) { rankCats = []; }
+    const sz = curRankSize();
+    try {
+      rankCats = (sz === "plus") ? await SB.listSizeCats("plus") : await SB.listActiveCats();
+    } catch (e) { rankCats = []; }
     const sel = $("#rank-cat");
     if (!sel) return;
     const keep = sel.value || rankCatMemo();
     const CATS = window.CAT_SEARCH;
     let favs = [];
-    try { favs = await SB.myFavCats(); } catch (e) { favs = []; }
+    if (sz !== "plus") { try { favs = await SB.myFavCats(); } catch (e) { favs = []; } }
     const ordered = CATS ? CATS.sortCats(rankCats, favs) : rankCats.map(n => ({ name: n, fav: false }));
-    sel.innerHTML = '<option value="">请选择类目…</option>' +
+    sel.innerHTML = (sz === "plus"
+      ? (rankCats.length
+          ? '<option value="">大码类目（可留空，按表格类目列）…</option>'
+          : '<option value="">大码暂无类目：可留空按表格类目列，或点「自定义添加」</option>')
+      : '<option value="">请选择类目…</option>') +
       ordered.map(o => '<option value="' + escAttr(o.name) + '">' + (o.fav ? "★ " : "") + escHtml(o.name) + '</option>').join("");
+    /* 口径提示：让「为什么大码只有几个类目」一眼看明白 */
+    try {
+      const fld = sel.closest(".rank-field");
+      let hint = fld ? fld.querySelector(".rank-size-cat-hint") : null;
+      if (fld && !hint) {
+        hint = document.createElement("span");
+        hint.className = "hint rank-size-cat-hint";
+        hint.style.display = "block"; hint.style.marginTop = "4px";
+        fld.appendChild(hint);
+      }
+      if (hint) {
+        hint.textContent = (sz === "plus")
+          ? (rankCats.length
+              ? "大码类目单独一套（共 " + ordered.length + " 个），只在大码里出现，不影响标码"
+              : "大码类目单独一套，默认是空的：需要哪个就点「自定义添加」加一个")
+          : "标码类目沿用「标签管理 → 前台类目」那一套";
+      }
+      const addBtn = $("#rank-cat-add");
+      if (addBtn) addBtn.textContent = (sz === "plus") ? "自定义添加（大码）" : "自定义添加";
+    } catch (e) { /* 纯提示，失败忽略 */ }
     if (keep) {
       /* 记忆的类目若不在「类目管理」里（历史/临时类目），补一个选项，别把用户的已选清掉 */
       let has = false;
@@ -1107,6 +1142,8 @@
     const periodType = (document.querySelector('input[name="rank-period"]:checked') || {}).value || "week";
     const periodLabel = ($("#rank-period-label").value || "").trim();
     const category = ($("#rank-cat").value || "").trim();
+    /* 20261204E：这一批属于「标码」还是「大码」—— 前台两个按钮按它分家 */
+    const sizeType = curRankSize();
     const defaults = [...document.querySelectorAll('#rank-site-defaults input[type="checkbox"]:checked')].map(c => c.value);
 
     /* 安全网：整批网址全都一样，说明「首图URL」列里的不是真网址（例如整列都写着「查看首图」）。 */
@@ -1166,7 +1203,7 @@
           });
           computeFlags(list);
 
-          const slot = { periodType: periodType, periodLabel: g.period, category: g.category, sites: g.slotSites, source: SOURCE };
+          const slot = { periodType: periodType, periodLabel: g.period, category: g.category, sites: g.slotSites, source: SOURCE, sizeType: sizeType };
           let cleared = { items: 0, batches: 0 };
           let skipped = 0;
           let rows = list;
@@ -1176,7 +1213,7 @@
             try {
               const old = await SB.listRankItems({
                 periodType: periodType, periods: [g.period], category: g.category,
-                sites: g.slotSites, max: 60000, source: SOURCE,
+                sites: g.slotSites, max: 60000, source: SOURCE, sizeType: sizeType,
               });
               for (const r of (old || [])) backupRows.push(r);
             } catch (e) { backupFail = true; }
@@ -1188,9 +1225,9 @@
             skipped = f.skipped;
           }
           const batchSite = useMine ? defaults.join(",") : g.slotSites.join(",");
-          const batchId = await SB.createRankBatch({ periodType: periodType, periodLabel: g.period, category: g.category, site: batchSite, source: SOURCE });
+          const batchId = await SB.createRankBatch({ periodType: periodType, periodLabel: g.period, category: g.category, site: batchSite, source: SOURCE, sizeType: sizeType });
           const payload = rows.map(r => {
-            const o = Object.assign({}, r, { batch_id: batchId, source: SOURCE });
+            const o = Object.assign({}, r, { batch_id: batchId, source: SOURCE, size_type: sizeType });
             o.flag_opportunity = !!r.flag_opportunity;
             o.flag_hot = !!r.flag_hot;
             o.flag_surge = !!r.flag_surge;
@@ -1209,7 +1246,7 @@
           done++;
           periodSet[g.period] = 1;
           catSet[g.category] = 1;
-          if (ins > 0) undoGroups.push({ period: g.period, category: g.category, sites: g.slotSites, source: SOURCE, batchId: batchId });
+          if (ins > 0) undoGroups.push({ period: g.period, category: g.category, sites: g.slotSites, source: SOURCE, batchId: batchId, sizeType: sizeType });
           if (payload.length > 0 && ins === 0) failed.push(g.period + " · " + g.category + "：0 条写入（一条都没进库）");
         } catch (e) {
           failed.push(g.period + " · " + g.category + "：" + explainFail((e && e.message) || "失败"));
@@ -1458,6 +1495,8 @@
             periodLabel: g.period, category: g.category, sites: g.sites || [],
             /* 只清本次那个域的数据，别把另两个专区的同槽位数据一起清掉 */
             source: g.source || info.source || "",
+            /* 20261204E：只撤本次这一尺码，另一套不动 */
+            sizeType: g.sizeType || "",
           });
           removed += n;
         } catch (e) {
@@ -1485,8 +1524,11 @@
   }
   function batchSlotKey(b) {
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
-      batchSites(b).slice().sort().join("|")].join("\u0001");
+      batchSites(b).slice().sort().join("|"),
+      /* 20261204E：标码 / 大码是两套数据，同一槽位的条数不能合并算 */
+      (b && b.size_type === "plus") ? "plus" : "standard"].join("\u0001");
   }
+  function batchSize(b) { return (b && b.size_type === "plus") ? "plus" : "standard"; }
   function batchPeriodKey(b) {
     return ((b && b.period_type) || "week") + "\u0001" + ((b && b.period_label) || "");
   }
@@ -1520,6 +1562,7 @@
       if (!slotSeen.has(sk)) slotSeen.set(sk, {
         periodType: b.period_type || "week", periodLabel: b.period_label || "",
         category: b.category || "", sites: batchSites(b),
+        sizeType: batchSize(b),
       });
       const pk = batchPeriodKey(b);
       if (!periodSeen.has(pk)) periodSeen.set(pk, {
@@ -2143,7 +2186,9 @@
       if (!can) main.classList.add("is-readonly");
       /* 20261113B：标出这批属于哪个专区，避免三个域的数据看到一起以为是串了 */
       const srcName = b.source === "rhythm" ? "上新节奏" : (b.source === "title" ? "标题组词台" : "趋势上升榜");
-      main.textContent = "【" + srcName + "】" + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
+      /* 20261204E：这一批是标码还是大码，台账里直接标出来 */
+      const szTag = (b.size_type === "plus") ? "【大码】" : "【标码】";
+      main.textContent = "【" + srcName + "】" + szTag + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
       /* 20261113L：这一批是谁传的，一眼能看到；不是自己传的会写明「只有上传人可改」 */
       const own = document.createElement("span");
       own.className = "rank-batch-owner" + (can ? "" : " is-other");
@@ -2186,7 +2231,25 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      act.appendChild(dtBtn); act.appendChild(ren); act.appendChild(del);
+      /* 20261204E：把这一批改成「大码 / 标码」（只改台账归类，不动图片数据） */
+      const szBtn = document.createElement("button");
+      szBtn.type = "button"; szBtn.className = "btn-ghost small";
+      szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
+      szBtn.disabled = !can;
+      szBtn.title = can ? "只改这一批的尺码归类：前台左侧「标码 / 大码」按钮按它分开显示" : denyTip(1);
+      szBtn.onclick = async () => {
+        if (!can) { sbToast(denyTip(1), false); return; }
+        const to = (b.size_type === "plus") ? "standard" : "plus";
+        const toName = (to === "plus") ? "大码" : "标码";
+        if (!(await uiConfirm("把这一批「" + b.period_label + " · " + b.category + "」改成「" + toName + "」？\n前台左侧的「标码 / 大码」按钮会按新归类分开显示，图片数据不动。"))) return;
+        try {
+          await SB.setRankBatchSize(b.id, to);
+          await loadRankBatches(); rankPreviewRefresh();
+          sbToast("已改为「" + toName + "」", true);
+        } catch (e) { sbToast((e && e.message) || "修改失败", false); }
+      };
+
+      act.appendChild(dtBtn); act.appendChild(ren); act.appendChild(szBtn); act.appendChild(del);
       row.appendChild(pick); row.appendChild(main); row.appendChild(act);
       box.appendChild(row);
     });
@@ -2300,6 +2363,8 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
+    /* 20261204E：预览跟着「标码 / 大码」走 */
+    if (curRankSize() === "plus") q.push("stype=plus");
     return "rank.html?" + q.join("&");
   }
   function rankPreviewRefresh() {
@@ -2422,12 +2487,39 @@
 
     const catAdd = $("#rank-cat-add");
     if (catAdd) catAdd.onclick = async () => {
-      const v = (await uiPrompt("输入新类目名称（将同步到「标签管理 → 前台类目」）：") || "").trim();
+      /* 权限守门：新增类目只有超级管理员可操作（标码 / 大码都要守） */
       if (!(typeof window.isTagSuper === "function" && window.isTagSuper())) {
         sbToast("无权限：新增类目只有超级管理员可操作", false);
         return;
       }
-
+      /* 20261204E：大码有自己的类目池 —— 加进来只在大码出现，不动标码字典 */
+      if (curRankSize() === "plus") {
+        const v = (await uiPrompt("输入新的大码类目名称（只在大码里出现，不影响标码）；\n要删掉某个大码类目，就输入它已存在的名字再确认。") || "").trim();
+        if (!v) return;
+        let exist = false;
+        try { exist = (await SB.listSizeCats("plus")).indexOf(v) >= 0; } catch (e) { exist = false; }
+        if (exist) {
+          const yes = (typeof uiConfirm === "function")
+            ? await uiConfirm("大码类目「" + v + "」已经存在，要从大码类目列表里删掉吗？（已导入的大码数据不会被删）")
+            : true;
+          if (!yes) return;
+          try {
+            await SB.removeSizeCat("plus", v);
+            await loadRankCats();
+            sbToast("已从大码类目里移除「" + v + "」（已导入的数据不受影响）", true);
+          } catch (e) { sbToast((e && e.message) || "删除失败", false); }
+          return;
+        }
+        try {
+          await SB.addSizeCat("plus", v);
+          await loadRankCats();
+          const sel0 = $("#rank-cat");
+          if (sel0) { sel0.value = v; rankCatMemo(v); if (rankParsed) renderRankPreview(); }
+          sbToast("已新增大码类目「" + v + "」（只在大码里出现，标码不受影响）", true);
+        } catch (e) { sbToast((e && e.message) || "新增失败", false); }
+        return;
+      }
+      const v = (await uiPrompt("输入新类目名称（将同步到「标签管理 → 前台类目」）：") || "").trim();
       if (!v) return;
       try {
         await SB.addCategory(v);
@@ -2437,6 +2529,20 @@
         sbToast("已新增类目「" + v + "」", true);
       } catch (e) { sbToast((e && e.message) || "新增类目失败", false); }
     };
+
+    /* 20261204E：切换「标码 / 大码」= 换一套类目池；切过去先把旧选择清掉（两套类目不通用） */
+    document.querySelectorAll('input[name="rank-size"]').forEach((r) => {
+      if (r.getAttribute("data-bound") === "1") return;
+      r.setAttribute("data-bound", "1");
+      r.addEventListener("change", async () => {
+        const sel = $("#rank-cat");
+        if (sel) sel.value = "";
+        rankCatMemo("");
+        await loadRankCats();
+        if (rankParsed) renderRankPreview();
+        rankPreviewRefresh();
+      });
+    });
 
     const file = $("#rank-file");
     if (file) file.onchange = onRankFileChange;

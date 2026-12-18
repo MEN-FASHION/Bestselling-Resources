@@ -56,6 +56,12 @@
   var CAP_MAX = 288;         // 每列上限
 
   var FACETS = { sites: [], periods: [], categories: [] };
+  /* 20261204E：尺码类型（标码 / 大码）—— 与营销节点榜、趋势上升榜同一口径。
+     切换用「带 ?stype= 重进本页」，缓存 / 类目 / 期次全部按新尺码重新算。 */
+  var SIZETYPE = "standard";
+  var SIZEFACETS = {};
+  var SIZECOLS = null;
+  function sizeTypeLabel(v) { return (v === "plus") ? "大码" : "标码"; }
   /* 本页只读月度数据（上新节奏）：周度数据留在 rank.js / rank.html 里，两边互不串台 */
   var PTYPE = "month";
   try { window.RK_PTYPE = PTYPE; } catch (e) { /* 非浏览器环境忽略 */ }
@@ -386,7 +392,7 @@
   }          // { key, items }
   var ITEMS_BY_URL = {};     // 灯箱用：url → 条目
 
-  var BUILD = "20261204D";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261204E";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
 
   /* ---------------- 期次排序 ---------------- */
   function periodKey(p) {
@@ -647,7 +653,7 @@
     var periods = activePeriods();
     var cats = MODE === "c" ? activeCats() : [];
     var cat = (catOverride === undefined ? CAT : catOverride);
-    return [cat, MODE, SEL_GROUP || "", sites.join("|"), periods.join("|"), cats.join("|")].join("\u00a7");
+    return [cat, MODE, SEL_GROUP || "", sites.join("|"), periods.join("|"), cats.join("|"), SIZETYPE].join("\u00a7");
   }
 
   /* 报告/类目对比需要的"基线月"：纵向与类目对比都要多取上一月做对比 */
@@ -707,7 +713,7 @@
       CAT_PF_SEEN[key] = 1;
       var periods = activePeriods();
       if (!periods.length) { CAT_PF_ON = false; return; }
-      var filter = { sites: sitesForQuery(), periods: needPeriodsFor(periods), periodType: PTYPE, category: c, cols: REL_COLS, source: "rhythm" };
+      var filter = { sites: sitesForQuery(), periods: needPeriodsFor(periods), periodType: PTYPE, category: c, cols: REL_COLS, source: "rhythm", sizeType: SIZETYPE };
       Promise.resolve()
         .then(function () { return SBX.listRankItems(filter); })
         .then(function (rows) {
@@ -740,7 +746,7 @@
     /* 纵向 / 类目对比都要拿到「上一月」的数据做基线，一并取回但不单独成列 */
     var needPeriods = needPeriodsFor(periods);
     /* 20261113B：只读「上新节奏」自己的数据域 */
-    var filter = { sites: sites, periods: needPeriods, periodType: PTYPE, cols: REL_COLS, source: "rhythm" };
+    var filter = { sites: sites, periods: needPeriods, periodType: PTYPE, cols: REL_COLS, source: "rhythm", sizeType: SIZETYPE };
     if (MODE === "c") filter.categories = cats;
     else if (CAT && CAT !== ALL) filter.category = CAT;
     else if (FACETS.categories.length) filter.categories = FACETS.categories;
@@ -4331,7 +4337,7 @@
     if (!sites.length || !periods.length) return { items: [], sites: sites, periods: periods };
     var needPeriods = MODE === "v" ? withBasePeriods(periods) : periods;
     var cats = sc.cats || (MODE === "c" ? activeCats() : []);
-    var filter = { sites: sites, periods: needPeriods, periodType: PTYPE, source: "rhythm" };
+    var filter = { sites: sites, periods: needPeriods, periodType: PTYPE, source: "rhythm", sizeType: SIZETYPE };
     if (MODE === "c") filter.categories = cats;
     else if (CAT && CAT !== ALL) filter.category = CAT;
     else if (FACETS.categories.length) filter.categories = FACETS.categories;
@@ -4833,11 +4839,26 @@
       return;
     }
 
+    /* 20261204E：先定尺码（?stype=plus → 大码，默认标码），再按尺码取筛选项（两套各一份） */
     try {
-      FACETS = (typeof SBX.rankFacetsByType === "function")
-        ? await SBX.rankFacetsBySource("rhythm", PTYPE)
-        : await SBX.rankFacets();
-    } catch (e) { FACETS = { sites: [], periods: [], categories: [] }; }
+      var _stq = new URLSearchParams(location.search).get("stype");
+      if (_stq === "plus" || _stq === "standard") SIZETYPE = _stq;
+    } catch (e) { /* 无参数忽略 */ }
+    try { SIZECOLS = (typeof SBX.sizeColumnReady === "function") ? await SBX.sizeColumnReady() : null; } catch (e) { SIZECOLS = null; }
+    SIZEFACETS = {};
+    for (var _szI = 0; _szI < 2; _szI++) {
+      var _szK = _szI ? "plus" : "standard";
+      var _f = null;
+      try {
+        _f = (typeof SBX.rankFacetsBySource === "function")
+          ? await SBX.rankFacetsBySource("rhythm", PTYPE, _szK)
+          : (typeof SBX.rankFacets === "function" ? await SBX.rankFacets() : null);
+      } catch (e) { _f = null; }
+      SIZEFACETS[_szK] = _f || { sites: [], periods: [], categories: [] };
+    }
+    FACETS = JSON.parse(JSON.stringify(SIZEFACETS[SIZETYPE] || { sites: [], periods: [], categories: [] }));
+    renderSizeSeg();
+    bindSizeSeg();
     /* 后台可以控制哪些国家站点 / 月份在前台展示：整页统一过滤（筛选项、默认值、地区分组、分享链接都跟着走） */
     /* 图案印花款前台展示开关：关掉时含印花图案的款不参与榜单、统计与报告 */
     try {
@@ -4946,6 +4967,54 @@
     } else if (!logged && box && !CACHE.items.length) {
       if (box) box.innerHTML = '<div class="rk-empty">暂无可查看的数据。</div>';
     }
+  }
+
+  /* ---------------- 20261204E：标码 / 大码 切换 ----------------
+   * 两个尺码是两套数据（各自台账、各自类目、各自月份）。
+   * 切换用「带 ?stype= 重进本页」：缓存、列数、类目、月份全部按新尺码重新算，状态最干净。 */
+  function renderSizeSeg() {
+    var box = document.getElementById("rk-size-seg");
+    if (!box) return;
+    ["standard", "plus"].forEach(function (v) {
+      var b = box.querySelector('[data-size-type="' + v + '"]');
+      if (!b) return;
+      b.className = (v === SIZETYPE) ? "active" : "";
+      b.setAttribute("aria-pressed", v === SIZETYPE ? "true" : "false");
+    });
+    var note = document.getElementById("rk-size-note");
+    if (!note) return;
+    var has = !!((SIZEFACETS.plus || {}).periods || []).length;
+    if (SIZETYPE === "plus" && !has) {
+      if (SIZECOLS && SIZECOLS.items === false) {
+        note.textContent = "大码暂不可用：数据库还没执行尺码补丁（sql/patch_20261204A_size_type.sql），执行之前大码一律按空数据处理，不会显示标码的内容。";
+      } else {
+        note.textContent = "还没有大码数据：到后台「上新节奏」把「尺码类型」选成大码再导入即可（大码的类目是单独一套，需要哪个点「自定义添加」加一个）。";
+      }
+      note.classList.remove("hidden");
+    } else if (SIZETYPE === "plus") {
+      note.textContent = "当前看的是「大码」数据（与标码是分开的两套）";
+      note.classList.remove("hidden");
+    } else {
+      note.textContent = "";
+      note.classList.add("hidden");
+    }
+  }
+
+  function bindSizeSeg() {
+    var box = document.getElementById("rk-size-seg");
+    if (!box || box.getAttribute("data-bound") === "1") return;
+    box.setAttribute("data-bound", "1");
+    box.addEventListener("click", function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest("[data-size-type]") : null;
+      if (!t) return;
+      var next = (t.getAttribute("data-size-type") === "plus") ? "plus" : "standard";
+      if (next === SIZETYPE) return;
+      var q = new URLSearchParams(location.search);
+      if (next === "plus") q.set("stype", "plus"); else q.delete("stype");
+      q.delete("cat"); q.delete("periods"); q.delete("sites"); q.delete("cats"); q.delete("group");
+      var qs = q.toString();
+      location.href = location.pathname + (qs ? ("?" + qs) : "") + (location.hash || "");
+    });
   }
 
   /* ---------------- 生成报告（PDF / PPT）用的桥接 ----------------

@@ -32,6 +32,12 @@
   var PREFIX = "rank-";
   function useDomain(prefix) { if (DOMAINS[prefix]) PREFIX = prefix; return DOMAINS[PREFIX]; }
   function curDomain() { return DOMAINS[PREFIX] || DOMAINS["rank-"]; }
+  /* 20261204E：本域当前选中的尺码（标码 / 大码）—— 导出也按尺码分家，不把两套混在一张表里 */
+  function curSizeFromDom() {
+    var nm = (curDomain().source === "event") ? "ev-size" : (PREFIX === "rm-" ? "rm-size" : "rank-size");
+    var r = document.querySelector('input[name="' + nm + '"]:checked');
+    return (r && r.value === "plus") ? "plus" : "standard";
+  }
   /* 本域的数据接口：条目表不同，方法名不变 */
   function api() { return (curDomain().source === "event" && window.SBX_EV) ? window.SBX_EV : SB; }
   function el(name) { return document.getElementById(PREFIX + "export-" + name); }
@@ -441,7 +447,8 @@
       splitLevel: (lv && lv.value === "leaf") ? "leaf" : "cat",
       /* 20261109H：按周（月度则按月）导出。选定期次后只查这一期，数据量小、速度也快，
          更重要的是不再受单次读取上限影响 —— 分期导永远取不到"被截断"的那一半。 */
-      period: (function () { var p = el("period"); return p ? String(p.value || "").trim() : ""; })()
+      period: (function () { var p = el("period"); return p ? String(p.value || "").trim() : ""; })(),
+      sizeType: curSizeFromDom()
     };
   }
 
@@ -452,6 +459,8 @@
     if (curDomain().source === "event") { f.source = "event"; f.periodType = "event"; }
     if (o && o.period) f.periods = [o.period];
     if (o && o.periodType) f.periodType = o.periodType;
+    /* 20261204E：导出只取当前这一尺码（标码 / 大码各导各的，不再混在一张表里） */
+    if (o && o.sizeType) f.sizeType = o.sizeType;
     return await api().listRankItems(f);
   }
 

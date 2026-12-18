@@ -36,7 +36,7 @@ console.log("二、期次类型隔离");
 ok("月度页声明 PTYPE=month", /var PTYPE = "month"/.test(Y));
 /* 20261113B：筛选项改为「按数据域 + 周期」取（三个专区各自独立），
    断言改成同时要求：走 BySource、域是上新节奏、周期跟着 PTYPE。 */
-ok("筛选项按月度取", /rankFacetsBySource\("rhythm", PTYPE\)/.test(Y));
+ok("筛选项按月度取", /rankFacetsBySource\("rhythm", PTYPE, _szK\)/.test(Y));
 ok("筛选项限定在上新节奏域", /rankFacetsBySource\(/.test(Y));
 ok("前台取数带 periodType", (Y.match(/periodType: PTYPE/g) || []).length >= 3);
 ok("周度页取数仍不带 periodType（走默认 week）", !/periodType: PTYPE/.test(R) && !/periodType: "month"/.test(R));

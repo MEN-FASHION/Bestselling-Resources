@@ -42,11 +42,11 @@ const fn = (name) => {
 
 ok(/async createRankBatch\(b\)[\s\S]{0,400}if \(b\.source\) payload\.source = b\.source/.test(SB),
   "建批次时必须写入 source");
-ok(/rankFacetsBySource\(src, periodType\)/.test(SB),
+ok(/rankFacetsBySource\(src, periodType, sizeType\)/.test(SB),
   "应能按域取筛选项（类目 / 期次 / 站点）");
 ok(/if \(src === "rank" \? !\(bs === "" \|\| bs === "rank"\) : bs !== src\) return;/.test(SB),
   "按域取筛选项时，rank 域要收空 source，其它域只认自己");
-ok(/async listRankBatches\(source\)[\s\S]{0,600}withSrc/.test(SB),
+ok(/async listRankBatches\(source, sizeType\)[\s\S]{0,900}withSrc/.test(SB),
   "台账读取要按域过滤，且只在有 source 列时才带它，缺列自动退回");
 ok(/want === "rank" \? \(s === "" \|\| s === "rank"\) : s === want/.test(SB),
   "台账过滤：rank 域收空 source，其它域只认自己");
@@ -61,10 +61,10 @@ ok(!/id="titlelab-card"/.test(HTML), "标题组词台已下线，后台不应再
 ok(!/data-target="titlelab-card"/.test(HTML), "标题组词台已下线，侧栏不应再有它的入口");
 ok(!/enterTiPanel/.test(read("js/admin.js")), "标题组词台已下线，后台不应再拉起它的面板");
 
-ok(/sites: g\.slotSites, source: SOURCE \}/.test(ADM), "清空槽位要带域");
+ok(/sites: g\.slotSites, source: SOURCE, sizeType: sizeType \}/.test(ADM), "清空槽位要带域");
 ok(/max: 60000, source: SOURCE/.test(ADM), "留底读取要带域（只留本域的底）");
-ok(/site: batchSite, source: SOURCE \}/.test(ADM), "批次要记域");
-ok(/batch_id: batchId, source: SOURCE \}/.test(ADM), "条目要记域");
+ok(/site: batchSite, source: SOURCE, sizeType: sizeType \}/.test(ADM), "批次要记域");
+ok(/batch_id: batchId, source: SOURCE, size_type: sizeType \}/.test(ADM), "条目要记域");
 ok(/source: o\.source \|\| "rank"/.test(ADM), "行对象要带域，缺省 rank");
 ok(/undoGroups\.push\(\{[^}]*source: SOURCE/.test(ADM), "撤销记录要带域");
 ok(/source: g\.source \|\| info\.source \|\| ""/.test(ADM) || /source: SOURCE/.test(ADM), "撤销只清本域");
@@ -75,16 +75,16 @@ ok(/SB\.renameRankCategory\(c\.category, target, SOURCE\)/.test(ADM), "类目合
 ok(/SB\.deleteRankCategory\(c, SOURCE\)/.test(ADM), "批量类目删除要带本域");
 
 /* 上新节奏自己那条链路 */
-ok(/source: "rhythm" \}/.test(RHM), "上新节奏导入的清空槽位要带 rhythm 域");
-ok(/site: batchSite, source: "rhythm" \}/.test(RHM), "上新节奏批次要记 rhythm");
-ok(/batch_id: batchId, source: "rhythm" \}/.test(RHM), "上新节奏条目要记 rhythm");
+ok(/source: "rhythm", sizeType: sizeType \}/.test(RHM), "上新节奏导入的清空槽位要带 rhythm 域");
+ok(/site: batchSite, source: "rhythm", sizeType: sizeType \}/.test(RHM), "上新节奏批次要记 rhythm");
+ok(/batch_id: batchId, source: "rhythm", size_type: sizeType \}/.test(RHM), "上新节奏条目要记 rhythm");
 
 /* ---------- 3. 前台三页各读各的 ---------- */
-ok(/source: "rank" \}/.test(RANK), "趋势上升榜取数必须带 source=rank");
-ok(/source: "rhythm" \}/.test(RHY), "上新节奏取数必须带 source=rhythm");
+ok(/source: "rank", sizeType: SIZETYPE \}/.test(RANK), "趋势上升榜取数必须带 source=rank");
+ok(/source: "rhythm", sizeType: SIZETYPE \}/.test(RHY), "上新节奏取数必须带 source=rhythm");
 ok(/source: "title"/.test(TTL), "标题组词台取数必须带 source=title");
-ok(/rankFacetsBySource\("rank", "week"\)/.test(RANK), "榜单筛选项按 rank 域取");
-ok(/rankFacetsBySource\("rhythm", PTYPE\)/.test(RHY), "上新节奏筛选项按其域取");
+ok(/rankFacetsBySource\("rank", "week", _szK\)/.test(RANK), "榜单筛选项按 rank 域取");
+ok(/rankFacetsBySource\("rhythm", PTYPE, _szK\)/.test(RHY), "上新节奏筛选项按其域取");
 ok(/rankFacetsBySource\("title", "week"\)/.test(TTL), "组词台筛选项按 title 域取");
 
 /* 三处都不能再直接用「全库筛选项」——那会让另一域的类目冒出来 */

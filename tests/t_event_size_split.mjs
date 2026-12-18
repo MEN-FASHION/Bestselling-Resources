@@ -1,4 +1,4 @@
-/* 标码 / 大码（20261204D）
+/* 标码 / 大码（20261204E）
    诉求：营销节点榜类目菜单上方加两个并行按钮「标码 / 大码」——
         历史与以后没标注的数据默认标码，标注成大码的只在大码里出现，切换按钮就换内容。
    这份自检守的是：
@@ -65,7 +65,7 @@ const CSS = read("css/style.css");
 ok(/\.size-seg button\.active/.test(CSS), "选中态高亮");
 ok(/\.size-seg-note/.test(CSS), "说明文案样式");
 
-/* 20261204D：大码类目独立 ----------------------------------------------------
+/* 20261204E：大码类目独立 ----------------------------------------------------
    诉求：大码的类目选择单独一套 —— 默认是空的，后期按需要自己加，
          加进去的只出现在大码，跟标码区分开（标码那套一个字都不动）。 */
 console.log("六、大码类目独立一套");
@@ -98,7 +98,7 @@ ok(/id="ev-cat-hint"/.test(AH), "类目下面有口径说明位（为什么大�
 ok(/name="ev-size"/.test(AH) && AH.indexOf('name="ev-size"') < AH.indexOf('id="ev-cat"'), "尺码单选排在类目之前（先定尺码再看类目）");
 ok(/大码的类目是单独一套/.test(EJ), "前台大码空数据提示里说明了类目怎么加");
 
-/* 20261204D：事故回归 —— 没跑补丁时「大码」显示了标码内容 -------------------
+/* 20261204E：事故回归 —— 没跑补丁时「大码」显示了标码内容 -------------------
    现象：一条大码数据都没传，点开大码却看到和标码一模一样的类目 + 400 张图。
    根因：尺码列不存在时，各处的尺码条件被"退化成不过滤"——
          大码页因此把标码的数据整份读了出来；
@@ -124,7 +124,7 @@ ok(/rankItemFacets\("event", "event", SIZETYPE\)/.test(EJ), "前台筛选项兜�
 ok(/SIZECOLS\.items === false\)/.test(EJ) && /数据库还没执行尺码补丁/.test(EJ), "缺补丁时提示「执行补丁」，不是「图丢了」");
 ok(EJ.indexOf("SIZECOLS.plus") === -1, "没有残留的旧写法");
 
-/* 20261204D：往期补标（后台「印花补标 · 往期」）也要能按标码 / 大码筛 ----------
+/* 20261204E：往期补标（后台「印花补标 · 往期」）也要能按标码 / 大码筛 ----------
    诉求：节点榜的往期补标里增加「标码 / 大码」筛选 —— 两套数据、两套类目都不能混着列。 */
 console.log("八、往期补标的尺码筛选");
 const PP = read("js/print-past.js");
@@ -132,14 +132,56 @@ ok(/class="pp-size"/.test(PP), "往期补标卡片有尺码下拉");
 ok(/<option value="standard" selected>标码<\/option>/.test(PP), "默认标码");
 ok(/<option value="plus">大码<\/option>/.test(PP), "可选大码");
 ok(/<option value="">标码 \+ 大码<\/option>/.test(PP), "可看两套合并");
-ok(/var sizeSel = \(z\.api === "SBX_EV"\)/.test(PP), "尺码下拉只出现在营销节点榜（其它专区原样）");
+/* 20261204E：趋势上升榜、上新节奏也分标码/大码了 → 尺码下拉三个专区都给 */
+ok(/var sizeSel =/.test(PP) && /class="pp-size"/.test(PP) && /rankFacetsBySource\(z\.key, z\.ptype, st\.size/.test(PP), "三个专区的往期补标都有尺码下拉（含趋势榜 / 节奏）");
 ok(/size: "standard", busy: false/.test(PP), "状态里记着尺码，默认标码");
 ok(/ST\[key\]\.size = String\(szEl\.value \|\| "standard"\)/.test(PP), "切换尺码写回状态");
 ok(/ST\[key\]\.cat = "";[\s\S]{0,80}ST\[key\]\.period = "";[\s\S]{0,80}loadFacets\(key, el\)/.test(PP), "换尺码清空旧类目/节点并重拉清单（不拿标码类目查大码）");
 ok(/eventFacets\(z\.ptype, st\.size \|\| "standard"\)/.test(PP), "类目/节点清单按尺码取");
-ok(/sizeType: \(z\.api === "SBX_EV" && st\.size\) \? st\.size : undefined/.test(PP), "取图时按尺码过滤");
+ok(/sizeType: st\.size \|\| undefined/.test(PP), "取图时按尺码过滤");
 ok(/sizeColumnReady\(\)/.test(PP) && /数据库还没执行尺码补丁/.test(PP), "大码缺列时提示执行补丁，不哄人说没图");
 ok(/大码下这个组合没有图/.test(PP), "大码读不到图时给出针对性说明（标码的图不算进大码）");
+
+/* 20261204E：趋势上升榜 + 上新节奏 也补「标码 / 大码」 ------------------------
+   诉求：这两个专区前台要有和营销节点一样的标码/大码切换展示，后台导入能选尺码归属。 */
+console.log("九、趋势上升榜 / 上新节奏 的标码大码");
+const RH = read("rhythm.html");
+const RK = read("rank.html");
+const RJ = read("js/rank.js");
+const RHY = read("js/rhythm.js");
+const AR = read("js/admin-rank.js");
+const ARH = read("js/admin-rhythm.js");
+
+ok(/id="rk-size-seg"/.test(RK), "趋势上升榜前台有尺码切换容器");
+ok(/data-size-type="standard"/.test(RK) && /data-size-type="plus"/.test(RK), "趋势榜前台标码 / 大码 两个按钮");
+ok(/id="rk-size-seg"/.test(RH), "上新节奏前台有尺码切换容器");
+ok(/data-size-type="standard"/.test(RH) && /data-size-type="plus"/.test(RH), "节奏前台标码 / 大码 两个按钮");
+ok(/var SIZETYPE = "standard"/.test(RJ) && /var SIZETYPE = "standard"/.test(RHY), "两个前台默认标码");
+ok(/function bindSizeSeg\(\)/.test(RJ) && /function bindSizeSeg\(\)/.test(RHY), "两个前台有切换绑定");
+ok(/get\("stype"\)/.test(RJ) && /get\("stype"\)/.test(RHY), "切换用 ?stype= 重进本页（状态干净）");
+ok(/rankFacetsBySource\("rank", "week", _szK\)/.test(RJ), "趋势榜筛选项按尺码各取一份");
+ok(/rankFacetsBySource\("rhythm", PTYPE, _szK\)/.test(RHY), "节奏筛选项按尺码各取一份");
+ok(/rankItemFacets\("rank", "week", SIZETYPE\)/.test(RJ), "趋势榜筛选项兜底带尺码");
+ok((RJ.match(/sizeType: SIZETYPE/g) || []).length >= 3, "趋势榜所有取数点都带尺码");
+ok((RHY.match(/sizeType: SIZETYPE/g) || []).length >= 3, "节奏所有取数点都带尺码");
+ok(/cats\.join\("\|"\), SIZETYPE\]\.join/.test(RJ), "趋势榜缓存键含尺码");
+ok(/cats\.join\("\|"\), SIZETYPE\]\.join/.test(RHY), "节奏缓存键含尺码");
+ok(/sizeColumnReady\(\)/.test(RJ) && /数据库还没执行尺码补丁/.test(RJ), "趋势榜缺补丁时提示执行补丁");
+ok(/sizeColumnReady\(\)/.test(RHY) && /数据库还没执行尺码补丁/.test(RHY), "节奏缺补丁时提示执行补丁");
+ok(/还没有大码数据/.test(RJ) && /还没有大码数据/.test(RHY), "大码为空时给说明");
+
+ok(/name="rank-size"/.test(AH) && /name="rm-size"/.test(AH), "后台两个面板都有尺码单选");
+ok(/function curRankSize\(\)/.test(AR) && /input\[name="rank-size"\]:checked/.test(AR), "趋势榜后台读取尺码选择");
+ok(/function curRmSize\(\)/.test(ARH) && /input\[name="rm-size"\]:checked/.test(ARH), "节奏后台读取尺码选择");
+ok(/const sizeType = curRankSize\(\)/.test(AR) && /const sizeType = curRmSize\(\)/.test(ARH), "导入时取当前尺码");
+ok(/size_type: sizeType/.test(AR) && /size_type: sizeType/.test(ARH), "条目写入带尺码");
+ok(/setRankBatchSize/.test(AR) && /setRankBatchSize/.test(ARH), "两边台账都能一键改尺码");
+ok(/batchSize\(b\)\]\.join/.test(ARH), "节奏台账条数按尺码分别统计");
+ok(/SB\.listSizeCats\("plus"\)/.test(ARH), "节奏大码类目用大码类目池（与标码分家）");
+ok(/SB\.addSizeCat\("plus", v\)/.test(ARH) && /SB\.removeSizeCat\("plus", v\)/.test(ARH), "节奏大码类目可加可删");
+ok(/rmCatMemo/.test(ARH) && /sb\.rhythm\.pickCat\./.test(ARH) && /RANK_CAT_KEY \+ "\." \+ curRankSize\(\)/.test(AR), "类目记忆按尺码分别存");
+ok(/rank-size/.test(AH) && AH.indexOf('name="rank-size"') < AH.indexOf('id="rank-cat"'), "趋势榜尺码单选排在类目前");
+ok(/rm-size/.test(AH) && AH.indexOf('name="rm-size"') < AH.indexOf('id="rm-cat"'), "节奏尺码单选排在类目前");
 
 console.log("\n标码/大码自检：通过 " + pass + " 项，失败 " + fail + " 项");
 process.exit(fail ? 1 : 0);
