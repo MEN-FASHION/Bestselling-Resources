@@ -50,7 +50,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261204E";
+  var BUILD = "20261204G";
 
   var LABELS = {
     rank: "趋势上升榜",
@@ -82,10 +82,14 @@
     board: false,     // 当前页面是否为「多列并排看板」（渠道对比等）
     withRep: true,    // 导出是否带上「对比的列」（逐列画像 / 横向对照表 / 结论）
     packMode: false,  // 20261129Z：false=图片内嵌单文件；true=网页+图片分离的压缩包
+    splitPer: false,  // 20261204G：多周导出 false=并列（按页面）/ true=按周单独
     textless: false,  // 导出物是否去掉所有文字（boot 时按专区设定：只有榜单/上新节奏保留文字）
     dock: null,
     htmlBtn: null,
     posterBtn: null,
+    splitWrap: null,
+    splitSel: null,
+    splitTxt: null,
     tip: null
   };
 
@@ -186,6 +190,36 @@
       writePackOpt(state.packMode);
     };
     d.appendChild(modeWrap);
+    /* 20261204G：多周导出方式 —— 只在「选了 ≥2 周」时出现，默认并列（与以前一致） */
+    var splitWrap = document.createElement("label");
+    splitWrap.className = "vx-opt vx-opt-mode vx-opt-split";
+    splitWrap.id = "vx-opt-split-wrap";
+    splitWrap.style.display = "none";
+    var splitTxt = document.createElement("span");
+    splitTxt.textContent = "多周导出";
+    var splitSel = document.createElement("select");
+    splitSel.id = "vx-opt-split";
+    [["all", "并列（同页面）"], ["per", "每周单独"]].forEach(function (o) {
+      var op = document.createElement("option");
+      op.value = o[0];
+      op.textContent = o[1];
+      if (o[0] === "per") state.splitPerOpt = op;
+      splitSel.appendChild(op);
+    });
+    state.splitPer = readSplitOpt();
+    splitSel.value = state.splitPer ? "per" : "all";
+    splitWrap.appendChild(splitTxt);
+    splitWrap.appendChild(splitSel);
+    splitSel.onchange = function () {
+      state.splitPer = splitSel.value === "per";
+      writeSplitOpt(state.splitPer);
+      refreshSplitUI();
+    };
+    d.appendChild(splitWrap);
+    state.splitWrap = splitWrap;
+    state.splitSel = splitSel;
+    state.splitTxt = splitTxt;
+    refreshSplitUI();
     /* 「对比的列」要不要带走：默认带走（页面上有的对照表/结论，导出也要有）；
        只想要图片时取消勾选，导出的就只剩图片列。 */
     var lab = document.createElement("label");
@@ -217,6 +251,7 @@
   function showDock(on) {
     var d = buildDock();
     d.classList.toggle("on", !!on);
+    try { refreshSplitUI(); } catch (e) {}
   }
   function setBusy(on, which) {
     state.busy = !!on;
@@ -238,6 +273,106 @@
     try {
       if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(PACK_KEY, v ? "zip" : "single");
     } catch (e) {}
+  }
+
+  /* 20261204G：多周导出方式（并列 / 每周单独）也记在浏览器里，下次进来保持上次选择 */
+  var SPLIT_KEY = "vx_split_mode";
+  function readSplitOpt() {
+    try {
+      if (typeof localStorage === "undefined" || !localStorage) return false;
+      return localStorage.getItem(SPLIT_KEY) === "per";
+    } catch (e) { return false; }
+  }
+  function writeSplitOpt(v) {
+    try {
+      if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(SPLIT_KEY, v ? "per" : "all");
+    } catch (e) {}
+  }
+
+  /* ============================================================
+   * 20261204G · 多周导出：并列 vs 每周单独
+   * ------------------------------------------------------------
+   * 在「纵向 · 时间对比」里，用户选了几周（比如 49 / 50 / 51 周），
+   * 页面上就是几列并排。导出时允许二选一：
+   *   · 并列（默认，行为与以前完全一样）：一周一列，并排导出；
+   *   · 每周单独：每一周各导出一份（网页 / 海报），压缩包模式下是
+   *     一个 zip 里每周一个文件夹，方便单独拿走某一周。
+   * 只认「纵向 · 时间对比」这种「列 = 周次 / 节点」的视图：
+   * 国家对比（列是国家）、类目对比（列是类目）不会出现这个选项，
+   * 免得把国家列当成周次拆开。
+   * ============================================================ */
+  function isPeriodZone() {
+    return state.zone === "rank" || state.zone === "rhythm" || state.zone === "event";
+  }
+  function periodUnit() { return state.zone === "event" ? "节点" : "周"; }
+
+  function urlMode() {
+    try {
+      var q = new URLSearchParams(location.search);
+      return q.get("mode") || "v";
+    } catch (e) { return "v"; }
+  }
+
+  function poolNameOf(p) {
+    if (!p) return "";
+    var nm = p.querySelector ? p.querySelector(".rk-pool-name") : null;
+    if (!nm) return "";
+    var sp = nm.querySelector ? nm.querySelector("span") : null;
+    return sp ? trim(sp.textContent) : "";
+  }
+
+  /* 当前页面「列 = 周次 / 节点」且不止一列时，返回各列名（按页面顺序去重） */
+  function periodColumnNames() {
+    if (!isPeriodZone()) return [];
+    if (urlMode() !== "v") return [];
+    var pools;
+    try { pools = document.querySelectorAll("#rk-pools .rk-pool"); } catch (e) { pools = []; }
+    var out = [];
+    Array.prototype.forEach.call(pools || [], function (p) {
+      var nm = poolNameOf(p);
+      /* 20261204G：0 张的空列（「该周暂无数据」）不参与「每周单独」——
+         空周导出来只会是一张空白页，没有意义 */
+      if (!nm || out.indexOf(nm) >= 0) return;
+      var has = 1;
+      try { has = pickCards(p).length; } catch (e) { has = 1; }
+      if (!has) return;
+      out.push(nm);
+    });
+    return out;
+  }
+
+  /* 让导出坞里的「多周导出」下拉只在该出现的时候出现（选了 ≥2 周） */
+  var splitRefreshTimer = null;
+  function refreshSplitUI() {
+    if (!state.splitWrap) return;
+    var names = periodColumnNames();
+    var show = names.length >= 2;
+    state.splitWrap.style.display = show ? "" : "none";
+    var unit = periodUnit();
+    if (state.splitTxt) state.splitTxt.textContent = "多" + unit + "导出";
+    state.splitWrap.title = show
+      ? ("当前选了 " + names.length + " " + unit + "：\n并列 = 和页面一样，多列并排导在一份里；\n每" + unit + "单独 = 每" + unit + "各导一份（压缩包模式：一个 zip 里每" + unit + "一个文件夹）")
+      : "选了多周时可选择「并列导出」或「每周单独导出」";
+    if (state.splitPerOpt) state.splitPerOpt.textContent = "每" + unit + "单独";
+  }
+  function scheduleSplitRefresh() {
+    if (splitRefreshTimer) clearTimeout(splitRefreshTimer);
+    splitRefreshTimer = setTimeout(function () { splitRefreshTimer = null; try { refreshSplitUI(); } catch (e) {} }, 120);
+  }
+  function watchSplitUI() {
+    if (typeof MutationObserver === "undefined") return;
+    try {
+      var body = document.getElementById("rk-body") || document.body;
+      if (!body) return;
+      var mo = new MutationObserver(function () { scheduleSplitRefresh(); });
+      mo.observe(body, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+  /* 本次导出是否按「每周单独」走：选了 ≥2 周且用户选择了每周单独 */
+  function splitNames() {
+    if (!state.splitPer) return [];
+    var names = periodColumnNames();
+    return names.length >= 2 ? names : [];
   }
 
   function setTip(t) { if (state.tip) state.tip.textContent = t || ""; }
@@ -274,9 +409,10 @@
     return 4;
   }
 
-  function collectSections() {
+  function collectSections(rootDoc) {
     var secs = [];
-    var pools = document.querySelectorAll(".rk-pool");
+    var scope = rootDoc || document;
+    var pools = scope.querySelectorAll(".rk-pool");
     state.board = pools.length > 1;   // 页面是「多列并排看板」，导出也要并排
     if (pools.length) {
       Array.prototype.forEach.call(pools, function (p) {
@@ -301,7 +437,7 @@
       });
     }
     if (!secs.length) {
-      var cards = pickCards(document);
+      var cards = pickCards(scope);
       if (cards.length) {
         secs.push({
           name: filterCatName() || state.label,
@@ -1663,9 +1799,9 @@
     return max && t.length > max ? t.slice(0, max) : t;
   }
 
-  function contextOf(secs, now, totalOverride) {
+  function contextOf(secs, now, totalOverride, periodOverride, singlePeriod) {
     var cat = activeCat();
-    var rng = periodRange(secs);
+    var rng = periodOverride || periodRange(secs);
     var total = 0;
     secs.forEach(function (s) { total += s.cards.length; });
     if (typeof totalOverride === "number" && totalOverride > 0) total = totalOverride;
@@ -1680,7 +1816,9 @@
       "来源：前台「" + state.label + "」当前筛选所见",
       "类目：" + (cat || "全部"),
       rng ? "期次：" + rng : "",
-      isBoard() ? "共 " + total + " 张 · " + secs.length + " 列并排（与页面同序）" : "共 " + total + " 张",
+      singlePeriod
+        ? "共 " + total + " 张（按" + periodUnit() + "单独导出）"
+        : (isBoard() ? "共 " + total + " 张 · " + secs.length + " 列并排（与页面同序）" : "共 " + total + " 张"),
       "导出于 " + ymdDash(now) + " " + hhmm(now)
     ].filter(Boolean).join(" · ");
 
@@ -1758,6 +1896,60 @@
     return { root: root, clone: clone, width: w };
   }
 
+  /* ---------- 20261204G：按周拆分 ---------- */
+  /* 采集到的章节里，挑出某一周的那一份（纵向时间对比时一列就是一周） */
+  function splitSections(secs, name) {
+    return (secs || []).filter(function (s) { return trim(s.name) === name; });
+  }
+
+  /* 只留一列后列变宽了：每行张数按「原每行张数 × 原列数」放大，
+     图片的绝对大小与页面上保持一致（不会因为单独导出被拉成巨图） */
+  function setGridR(grid, r) {
+    if (!grid) return;
+    var val = String(Math.max(1, r));
+    try { if (grid.style && grid.style.setProperty) grid.style.setProperty("--rk-r", val); } catch (e) {}
+    try {
+      var st = (grid.getAttribute && grid.getAttribute("style")) || "";
+      if (/--rk-r\s*:/.test(st)) st = st.replace(/--rk-r\s*:\s*\d+/, "--rk-r:" + val);
+      else st = (st ? st.replace(/;\s*$/, "") + ";" : "") + "--rk-r:" + val;
+      if (grid.setAttribute) grid.setAttribute("style", st);
+    } catch (e) {}
+  }
+
+  /* 从整页克隆里拆出「某一周」那一列：
+     · 其它列删掉，只留当前这一列；
+     · 逐列画像 / 对比报告 / 注意事项都是「多列横比」的内容，单独一周没有意义，一并去掉；
+     · 单列铺满后按原列数放大每行张数，保持图片大小与页面一致。 */
+  function splitCloneForPeriod(master, name, totalPools) {
+    if (!master || typeof master.cloneNode !== "function") return null;
+    var clone = master.cloneNode(true);
+    var drop = clone.querySelectorAll(".rk-rep-toggle-bar,.rk-rep-detail,.rk-rep-sec,.rk-vitals,.rk-insight,.rk-dropnote,.rk-covnote");
+    Array.prototype.forEach.call(drop || [], function (el) { removeNode(el); });
+    var box = clone.querySelector(".rk-pools");
+    if (box) {
+      var pools = box.querySelectorAll(".rk-pool");
+      Array.prototype.forEach.call(pools || [], function (p) {
+        if (poolNameOf(p) !== name) removeNode(p);
+      });
+      var kept = box.querySelectorAll(".rk-pool");
+      var k = Math.max(1, parseInt(totalPools, 10) || 1);
+      Array.prototype.forEach.call(kept || [], function (p) {
+        var g = p.querySelector(".rk-pool-grid");
+        if (!g) return;
+        var r = gridCols(p) || 4;
+        setGridR(g, Math.min(40, r * k));
+      });
+    }
+    return clone;
+  }
+
+  /* 「每周单独」在分包（zip）模式下的外层目录名：不写具体周次，周次在里面的子文件夹上 */
+  function splitZipRoot(secs, names, now) {
+    var cat = activeCat();
+    var rng = names[0] + (names.length > 1 ? "—" + names[names.length - 1] : "");
+    return safeName([state.label, cat, rng, "按" + periodUnit() + "单独", ymd(now)].join("_"), 80);
+  }
+
   function finishHtml(html, ctx, stat) {
     /* 20261129Z：选了「网页+图片分包」就走 zip，其余完全不变 */
     if (pack) return finishZip(html, ctx, stat);
@@ -1808,10 +2000,98 @@
     return state._last;
   }
 
+  /* ---------- ①-b 单页网页 · 按周单独导出（20261204G） ---------- */
+  function runHtmlSplit(secs, names) {
+    var k = names.length;
+    var snap = domSnapshot();
+    var now = new Date();
+    var cssCache = null;
+    var totalOk = 0, totalFailed = 0, files = [], zipEntries = [];
+
+    packStop();
+    setBusy(true, "html");
+    setTip("正在按" + periodUnit() + "单独取图…");
+    var step = function (done, all) { setTip("取图 " + done + " / " + all); };
+
+    function getCss() {
+      if (cssCache) return Promise.resolve(cssCache);
+      return loadPageCss().then(function (c) { cssCache = c || ""; return cssCache; });
+    }
+
+    function one(gi) {
+      if (gi >= k) return Promise.resolve();
+      var name = names[gi];
+      var gsecs = splitSections(secs, name);
+      if (state.packMode) packStart();
+      var clone = null;
+      if (snap) { try { clone = splitCloneForPeriod(snap.clone, name, k); } catch (e) { clone = null; } }
+      setTip("[" + (gi + 1) + "/" + k + "] " + name + " · 取图…");
+
+      var p = clone ? inlineDom(clone, step) : inlineAll(gsecs, step);
+      return p.then(function (stat) {
+        totalOk += stat.ok; totalFailed += stat.failed;
+        var ctx = contextOf(gsecs, now, stat.total, name, true);
+        setTip("[" + (gi + 1) + "/" + k + "] " + name + " · 生成网页…");
+        return getCss().then(function (css) {
+          var html = "";
+          if (clone) html = buildHtmlDom(clone, { title: ctx.title, sub: ctx.sub }, stat, css, snap.width);
+          if (!html) {
+            html = buildHtml(gsecs, {
+              title: ctx.title, sub: ctx.sub,
+              failed: stat.failed, ok: stat.ok, columns: false
+            });
+          }
+          if (!html) return;
+          if (state.packMode) {
+            /* 一个 zip 里「每周一个文件夹」：<周次>/index.html + <周次>/images/… */
+            var folder = ctx.baseName;
+            zipEntries.push({ name: folder + "/index.html", data: utf8(html) });
+            pack.files.forEach(function (f) { zipEntries.push({ name: folder + "/" + f.name, data: f.data }); });
+            packStop();
+            files.push(folder);
+          } else {
+            var blob = new Blob([html], { type: "text/html;charset=utf-8" });
+            var fn = ctx.baseName + ".html";
+            saveBlob(blob, fn);
+            files.push(fn);
+          }
+        });
+      }).then(function () { return one(gi + 1); });
+    }
+
+    return one(0).then(function () {
+      setBusy(false); setTip("");
+      if (state.packMode) {
+        packStop();
+        var rootName = splitZipRoot(secs, names, now);
+        var entries = zipEntries.map(function (e) { return { name: rootName + "/" + e.name, data: e.data }; });
+        var blob = zipStore(entries);
+        saveBlob(blob, rootName + ".zip");
+        var mb = blob.size / 1048576;
+        var sizeTxt = mb >= 1 ? mb.toFixed(1) + "MB" : Math.max(1, Math.round(blob.size / 1024)) + "KB";
+        toast("已按" + periodUnit() + "单独打包 " + k + " 份（" + sizeTxt + "，解压后每" + periodUnit() + "一个文件夹）", totalFailed ? undefined : true);
+        state._last = { kind: "zip", split: names.slice(), name: rootName + ".zip", size: blob.size, ok: totalOk, failed: totalFailed };
+      } else {
+        toast("已按" + periodUnit() + "单独导出 " + files.length + " 个网页" +
+          (files.length > 1 ? "（浏览器若拦截多文件下载，请选择允许）" : "") +
+          (totalFailed ? "，其中 " + totalFailed + " 张图未能抓取" : ""), totalFailed ? undefined : true);
+        state._last = { kind: "html", split: names.slice(), files: files, ok: totalOk, failed: totalFailed };
+      }
+      return state._last;
+    }).catch(function (e) {
+      packStop();
+      setBusy(false); setTip("");
+      toast("导出失败：" + ((e && e.message) || "未知原因"), false);
+    });
+  }
+
   /* ---------- ① 单页网页 ---------- */
   function runHtml() {
     var secs = ready();
     if (!secs) return Promise.resolve();
+
+    var split = splitNames();
+    if (split.length >= 2) return runHtmlSplit(secs, split);
 
     packStop();
     if (state.packMode) packStart();
@@ -1867,10 +2147,79 @@
     });
   }
 
+  /* ---------- ②-b 高清海报 · 按周单独导出（20261204G） ---------- */
+  function runPosterSplit(secs, names) {
+    var k = names.length;
+    var now = new Date();
+    var totalSheets = 0, totalOk = 0, totalFailed = 0, outNames = [];
+
+    setBusy(true, "poster");
+    setTip("正在按" + periodUnit() + "单独取图…");
+
+    function one(gi) {
+      if (gi >= k) return Promise.resolve();
+      var name = names[gi];
+      var gsecs = splitSections(secs, name);
+      if (!gsecs.length) return one(gi + 1);
+      setTip("[" + (gi + 1) + "/" + k + "] " + name + " · 取图…");
+      return inlineAll(gsecs, function (done, all) {
+        setTip("[" + (gi + 1) + "/" + k + "] " + name + " · 取图 " + done + " / " + all);
+      }).then(function (stat) {
+        totalOk += stat.ok; totalFailed += stat.failed;
+        var ctx = contextOf(gsecs, now, stat.total, name, true);
+        var footer = "来源：前台「" + state.label + "」当前筛选所见 · " +
+          (ctx.cat && ctx.cat !== "全部" ? "类目 " + ctx.cat + " · " : "") +
+          (ctx.rng ? "期次 " + ctx.rng + " · " : "") +
+          "导出于 " + ymdDash(now) + " " + hhmm(now);
+        /* 单独一周：按「一组一列」的纵向堆叠排版，标题就是这一周 */
+        var sheets = layout(gsecs);
+        function step(i) {
+          if (i >= sheets.length) return Promise.resolve();
+          var sh = sheets[i];
+          var cards = [];
+          if (sh.colMode) {
+            sh.cols.forEach(function (col) { col.cards.forEach(function (c) { cards.push(c); }); });
+          } else {
+            sh.blocks.forEach(function (b) { if (b.type === "row") b.cards.forEach(function (c) { cards.push(c); }); });
+          }
+          setTip("[" + (gi + 1) + "/" + k + "] " + name + " · 绘制海报 " + (i + 1) + " / " + sheets.length);
+          return loadSheetImages(cards).then(function () {
+            var cv = renderSheet(sh, { title: ctx.title, sub: ctx.sub, footer: footer });
+            if (!cv) throw new Error("海报绘制不可用");
+            return canvasBlob(cv, "image/jpeg", 0.94).then(function (blob) {
+              var nm = ctx.baseName + "_海报" + (sheets.length > 1 ? "_" + (i + 1) : "") + ".jpg";
+              if (blob) { saveBlob(blob, nm); outNames.push(nm); }
+              try { cv.width = 1; cv.height = 1; } catch (e) {}
+              cards.forEach(function (c) { c._im = null; });
+              totalSheets++;
+              return step(i + 1);
+            });
+          });
+        }
+        return step(0).then(function () { return one(gi + 1); });
+      });
+    }
+
+    return one(0).then(function () {
+      setBusy(false); setTip("");
+      toast("已按" + periodUnit() + "单独生成 " + totalSheets + " 张海报" +
+        (outNames.length > 1 ? "（浏览器若拦截多文件下载，请选择允许）" : "") +
+        (totalFailed ? "，其中 " + totalFailed + " 张图未能抓取" : ""), totalFailed ? undefined : true);
+      state._last = { kind: "poster", split: names.slice(), sheets: totalSheets, ok: totalOk, failed: totalFailed, names: outNames };
+      return state._last;
+    }).catch(function (e) {
+      setBusy(false); setTip("");
+      toast("导出失败：" + ((e && e.message) || "未知原因"), false);
+    });
+  }
+
   /* ---------- ② 高清海报 ---------- */
   function runPoster() {
     var secs = ready();
     if (!secs) return Promise.resolve();
+
+    var split = splitNames();
+    if (split.length >= 2) return runPosterSplit(secs, split);
 
     setBusy(true, "poster");
     setTip("正在取图…");
@@ -1951,10 +2300,11 @@
     /* 专区名不再写死在 LABELS 里才有救：漏登记新专区时用页面标题兜底，
        否则新开的专区永远拿不到导出按钮（以前就是这个坑）。 */
     state.label = labelOf(key);
+    state.splitPer = readSplitOpt();
     return loadPerm().then(function (ok) {
       state.allowed = !!ok;
       state.booted = true;
-      if (ok) showDock(true);
+      if (ok) { showDock(true); watchSplitUI(); refreshSplitUI(); }
       else scheduleRecheck();
       return ok;
     });
@@ -1981,7 +2331,7 @@
   function recheck() {
     if (!state.zone || state.allowed) return Promise.resolve(state.allowed);
     return loadPerm().then(function (ok) {
-      if (ok) { state.allowed = true; showDock(true); }
+      if (ok) { state.allowed = true; showDock(true); watchSplitUI(); refreshSplitUI(); }
       return !!ok;
     });
   }
@@ -2004,6 +2354,14 @@
     _isBoard: isBoard,
     _metrics: metrics,
     _inline: inlineAll,
-    _state: function () { return state; }
+    _state: function () { return state; },
+    /* 20261204G：多周导出（并列 / 每周单独）自检用 */
+    _periodColumns: periodColumnNames,
+    _splitNames: splitNames,
+    _splitClone: splitCloneForPeriod,
+    _splitSections: splitSections,
+    _splitHtml: runHtmlSplit,
+    _splitPoster: runPosterSplit,
+    _refreshSplitUI: refreshSplitUI
   };
 })();

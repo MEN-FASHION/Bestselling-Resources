@@ -466,13 +466,13 @@
     });
   }
 
-  /* 20261204E：尺码类型（标码 / 大码），与营销节点榜、趋势上升榜同一口径 */
+  /* 20261204G：尺码类型（标码 / 大码），与营销节点榜、趋势上升榜同一口径 */
   function curRmSize() {
     const el = document.querySelector('input[name="rm-size"]:checked');
     return (el && el.value === "plus") ? "plus" : "standard";
   }
   function rmSizeLabel(v) { return v === "plus" ? "大码" : "标码"; }
-  /* 20261204E：类目选择按尺码分别记住 —— 标码、大码各记各的，切回来还是上次那个 */
+  /* 20261204G：类目选择按尺码分别记住 —— 标码、大码各记各的，切回来还是上次那个 */
   function rmCatMemo(v) {
     try {
       const k = "sb.rhythm.pickCat." + curRmSize();
@@ -900,7 +900,7 @@
     const periodType = "month";
     const periodLabel = ($("#rm-period-label").value || "").trim();
     const category = ($("#rm-cat").value || "").trim();
-    /* 20261204E：这一批属于「标码」还是「大码」—— 前台两个按钮按它分家 */
+    /* 20261204G：这一批属于「标码」还是「大码」—— 前台两个按钮按它分家 */
     const sizeType = curRmSize();
     if (!periodLabel) { sbToast(periodType === "month" ? "请先用日历选择月份" : "请先用日历选择某一周", false); return; }
     if (!category) { sbToast("请选择类目", false); return; }
@@ -1035,7 +1035,7 @@
   function batchSlotKey(b) {
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
       batchSites(b).slice().sort().join("|"),
-      /* 20261204E：标码 / 大码是两套数据，同一槽位的条数不能合并算 */
+      /* 20261204G：标码 / 大码是两套数据，同一槽位的条数不能合并算 */
       batchSize(b)].join("\u0001");
   }
   function batchPeriodKey(b) {
@@ -1185,7 +1185,7 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      /* 20261204E：把这一批改成「大码 / 标码」（只改台账归类，不动图片数据） */
+      /* 20261204G：把这一批改成「大码 / 标码」（只改台账归类，不动图片数据） */
       const szBtn = document.createElement("button");
       szBtn.type = "button"; szBtn.className = "btn-ghost small"; szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
       szBtn.disabled = !can;
@@ -1313,7 +1313,7 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
-    /* 20261204E：预览跟着「标码 / 大码」走 */
+    /* 20261204G：预览跟着「标码 / 大码」走 */
     if (curRmSize() === "plus") q.push("stype=plus");
     return "rhythm.html?" + q.join("&");
   }
@@ -1409,7 +1409,7 @@
         sbToast("无权限：新增类目只有超级管理员可操作", false);
         return;
       }
-      /* 20261204E：大码有自己的类目池 —— 加进来只在大码出现，不动标码字典 */
+      /* 20261204G：大码有自己的类目池 —— 加进来只在大码出现，不动标码字典 */
       if (curRmSize() === "plus") {
         const v = (await uiPrompt("输入新的大码类目名称（只在大码里出现，不影响标码）；\n输入已存在的名字则从大码类目里移除它。") || "").trim();
         if (!v) return;
@@ -1447,7 +1447,7 @@
       } catch (e) { sbToast((e && e.message) || "新增类目失败", false); }
     };
 
-    /* 20261204E：切换「标码 / 大码」= 换一套类目池；切过去先把旧选择清掉（两套类目不通用） */
+    /* 20261204G：切换「标码 / 大码」= 换一套类目池；切过去先把旧选择清掉（两套类目不通用） */
     document.querySelectorAll('input[name="rm-size"]').forEach((r) => {
       if (r.getAttribute("data-bound") === "1") return;
       r.setAttribute("data-bound", "1");
@@ -1524,7 +1524,7 @@
     const opts = Object.assign({
       scope: "todo", category: "", keyword: "", channel: "", period: "",
       periodType: "month", title: "上新节奏", tipSelector: "#rm-tag-export-tip",
-      /* 20261204E：导出只导当前选的这一尺码（标码 / 大码各导各的） */
+      /* 20261204G：导出只导当前选的这一尺码（标码 / 大码各导各的） */
       sizeType: curRmSize(),
     }, { period: (perSel && perSel.value) || "" }, o || {});
     Promise.resolve(window.RankExport.all(btn, opts)).then((r) => {

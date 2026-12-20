@@ -497,7 +497,7 @@
      下一个值是「请选择类目…」或别的类目，导进去的类目和用户以为的不是同一个。
      现在：换过就记住；重建时即使它不在「类目管理」里，也补回一个选项，绝不静默丢。 */
   const RANK_CAT_KEY = "sb.rank.pickCat";
-  /* 20261204E：尺码类型（标码 / 大码），与营销节点榜同一口径：
+  /* 20261204G：尺码类型（标码 / 大码），与营销节点榜同一口径：
        标码用「标签管理 → 前台类目」那一套；大码用大码专属类目池（默认空，按需添加）。 */
   function curRankSize() {
     const el = document.querySelector('input[name="rank-size"]:checked');
@@ -1142,7 +1142,7 @@
     const periodType = (document.querySelector('input[name="rank-period"]:checked') || {}).value || "week";
     const periodLabel = ($("#rank-period-label").value || "").trim();
     const category = ($("#rank-cat").value || "").trim();
-    /* 20261204E：这一批属于「标码」还是「大码」—— 前台两个按钮按它分家 */
+    /* 20261204G：这一批属于「标码」还是「大码」—— 前台两个按钮按它分家 */
     const sizeType = curRankSize();
     const defaults = [...document.querySelectorAll('#rank-site-defaults input[type="checkbox"]:checked')].map(c => c.value);
 
@@ -1495,7 +1495,7 @@
             periodLabel: g.period, category: g.category, sites: g.sites || [],
             /* 只清本次那个域的数据，别把另两个专区的同槽位数据一起清掉 */
             source: g.source || info.source || "",
-            /* 20261204E：只撤本次这一尺码，另一套不动 */
+            /* 20261204G：只撤本次这一尺码，另一套不动 */
             sizeType: g.sizeType || "",
           });
           removed += n;
@@ -1525,7 +1525,7 @@
   function batchSlotKey(b) {
     return [(b && b.period_type) || "week", (b && b.period_label) || "", (b && b.category) || "",
       batchSites(b).slice().sort().join("|"),
-      /* 20261204E：标码 / 大码是两套数据，同一槽位的条数不能合并算 */
+      /* 20261204G：标码 / 大码是两套数据，同一槽位的条数不能合并算 */
       (b && b.size_type === "plus") ? "plus" : "standard"].join("\u0001");
   }
   function batchSize(b) { return (b && b.size_type === "plus") ? "plus" : "standard"; }
@@ -2186,7 +2186,7 @@
       if (!can) main.classList.add("is-readonly");
       /* 20261113B：标出这批属于哪个专区，避免三个域的数据看到一起以为是串了 */
       const srcName = b.source === "rhythm" ? "上新节奏" : (b.source === "title" ? "标题组词台" : "趋势上升榜");
-      /* 20261204E：这一批是标码还是大码，台账里直接标出来 */
+      /* 20261204G：这一批是标码还是大码，台账里直接标出来 */
       const szTag = (b.size_type === "plus") ? "【大码】" : "【标码】";
       main.textContent = "【" + srcName + "】" + szTag + (b.period_type === "month" ? "月度 " : "周度 ") + b.period_label + " · " + (b.category || "未填类目") + (b.site ? " · 站点 " + b.site : "") + " · " + (cntApprox(b) ? "≈" : "") + cntOf(b) + " 条" + (b.skipped ? "（跳过 " + b.skipped + "）" : "") + batchDayText(b);
       /* 20261113L：这一批是谁传的，一眼能看到；不是自己传的会写明「只有上传人可改」 */
@@ -2231,7 +2231,7 @@
         catch (e) { sbToast("删除失败", false); }
       };
 
-      /* 20261204E：把这一批改成「大码 / 标码」（只改台账归类，不动图片数据） */
+      /* 20261204G：把这一批改成「大码 / 标码」（只改台账归类，不动图片数据） */
       const szBtn = document.createElement("button");
       szBtn.type = "button"; szBtn.className = "btn-ghost small";
       szBtn.textContent = (b.size_type === "plus") ? "改为标码" : "改为大码";
@@ -2363,7 +2363,7 @@
     if (rankPv.period) q.push("periods=" + encodeURIComponent(rankPv.period));
     q.push("mode=" + rankPv.mode);
     q.push("size=" + rankPv.size);
-    /* 20261204E：预览跟着「标码 / 大码」走 */
+    /* 20261204G：预览跟着「标码 / 大码」走 */
     if (curRankSize() === "plus") q.push("stype=plus");
     return "rank.html?" + q.join("&");
   }
@@ -2492,7 +2492,7 @@
         sbToast("无权限：新增类目只有超级管理员可操作", false);
         return;
       }
-      /* 20261204E：大码有自己的类目池 —— 加进来只在大码出现，不动标码字典 */
+      /* 20261204G：大码有自己的类目池 —— 加进来只在大码出现，不动标码字典 */
       if (curRankSize() === "plus") {
         const v = (await uiPrompt("输入新的大码类目名称（只在大码里出现，不影响标码）；\n要删掉某个大码类目，就输入它已存在的名字再确认。") || "").trim();
         if (!v) return;
@@ -2530,7 +2530,7 @@
       } catch (e) { sbToast((e && e.message) || "新增类目失败", false); }
     };
 
-    /* 20261204E：切换「标码 / 大码」= 换一套类目池；切过去先把旧选择清掉（两套类目不通用） */
+    /* 20261204G：切换「标码 / 大码」= 换一套类目池；切过去先把旧选择清掉（两套类目不通用） */
     document.querySelectorAll('input[name="rank-size"]').forEach((r) => {
       if (r.getAttribute("data-bound") === "1") return;
       r.setAttribute("data-bound", "1");

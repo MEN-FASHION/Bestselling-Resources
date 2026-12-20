@@ -209,8 +209,8 @@ ok(/forgetDates/.test(owner), "删除记录时可清理日期更正");
 ok(/askDate/.test(owner) && /sbAskDate/.test(read("js/admin-dialog.js")), "日期输入走站点自己的弹窗");
 
 /* 版本戳：前台页面与脚本一致（避免旧缓存） */
-ok(/20261204E/.test(html), "后台页面版本戳为 20261204E");
-ok(/var BUILD = "20261204E"/.test(dash), "统计脚本版本戳为 20261204E");
+ok(/20261204G/.test(html), "后台页面版本戳为 20261204G");
+ok(/var BUILD = "20261204G"/.test(dash), "统计脚本版本戳为 20261204G");
 
 console.log(pass + " 项通过" + (fail ? "，" + fail + " 项失败" : ""));
 process.exit(fail ? 1 : 0);

@@ -32,7 +32,7 @@
   var PREFIX = "rank-";
   function useDomain(prefix) { if (DOMAINS[prefix]) PREFIX = prefix; return DOMAINS[PREFIX]; }
   function curDomain() { return DOMAINS[PREFIX] || DOMAINS["rank-"]; }
-  /* 20261204E：本域当前选中的尺码（标码 / 大码）—— 导出也按尺码分家，不把两套混在一张表里 */
+  /* 20261204G：本域当前选中的尺码（标码 / 大码）—— 导出也按尺码分家，不把两套混在一张表里 */
   function curSizeFromDom() {
     var nm = (curDomain().source === "event") ? "ev-size" : (PREFIX === "rm-" ? "rm-size" : "rank-size");
     var r = document.querySelector('input[name="' + nm + '"]:checked');
@@ -459,7 +459,7 @@
     if (curDomain().source === "event") { f.source = "event"; f.periodType = "event"; }
     if (o && o.period) f.periods = [o.period];
     if (o && o.periodType) f.periodType = o.periodType;
-    /* 20261204E：导出只取当前这一尺码（标码 / 大码各导各的，不再混在一张表里） */
+    /* 20261204G：导出只取当前这一尺码（标码 / 大码各导各的，不再混在一张表里） */
     if (o && o.sizeType) f.sizeType = o.sizeType;
     return await api().listRankItems(f);
   }

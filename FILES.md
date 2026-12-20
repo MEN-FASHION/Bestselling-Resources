@@ -289,3 +289,19 @@ K 补丁开头会先自证「连的是不是站点那个库」（站点核心表
 | `js/title-slot.js` | 标题组词计算层（纯函数，可独立测试）：六槽位归位、剔空/辅料牌/纯色、词频占比、组词与评分、CSV、全站词库 |
 | `js/titlelab.js` | 标题组词台页面层（已下线，不再被任何页面加载；保留以便日后恢复） |
 | `tests/t_titlebank.mjs` | 组词台自检 120 项（计算内核 + 「专区已下线」全链路：前台入口 / 后台面板 / 专区定义 / 旧地址跳转） |
+
+## 20261204F · 后台左侧菜单栏吸顶
+
+| 文件 | 说明 |
+|---|---|
+| `css/style.css` | `.sidebar, .admin-side` 合并规则删掉 `position: relative;`，恢复后台菜单栏 `position: sticky; top: 70px` 吸顶（前台 `.sidebar` 的 `sticky; top: 78px` 一并恢复） |
+| `tests/t_css_sticky_sidebar.mjs` | 6 项自检：按源码顺序计算 `.admin-side` 最终生效的 `position`/`top`、顶栏吸顶、640px 断点仍为 static、禁止再出现把两者设成 relative 的合并规则 |
+| `RELEASE-20261204F.md` | 本次发布说明 |
+
+## 20261204G · 多周导出：并列（同页面）/ 每周单独
+
+| 文件 | 说明 |
+|---|---|
+| `js/view-export.js` | 版本戳 `20261204G`。导出坞「导出为」下拉旁新增「多周导出」下拉（`#vx-opt-split`：`并列（同页面）` / `每周单独`），仅在「纵向 · 时间对比」且选了 ≥2 个非空周列时出现；新增 `periodColumnNames()`（空周列不计）/ `splitNames()` / `splitCloneForPeriod()`（只留一周、去掉逐列画像与对比报告、每行张数按原列数放大）/ `splitSections()` / `runHtmlSplit()`（单文件 → 每周一个 html；分包 → 一个 zip 里每周一个文件夹，含 `index.html` + `images/`）/ `runPosterSplit()`（每周一张海报）；选择记 `localStorage.vx_split_mode`；对外暴露 `_periodColumns` / `_splitNames` / `_splitClone` / `_splitSections` / `_splitHtml` / `_splitPoster` 供自检 |
+| `tests/t_export_split_period.mjs` | 75 项自检：下拉出现/隐藏时机、空周（0 张）不参与、单周克隆（只留本列 / 去掉多列横比块 / 每行张数放大）、单文件 HTML 按周拆分、分包 zip 真实字节校验（EOCD / 中央目录 / 本地头 / store / UTF-8 标记 / CRC32 / 条目与文件夹归属 / 展开后同目录引用）、海报按周拆分、并列模式行为与以前一致 |
+| `RELEASE-20261204G.md` | 本次发布说明 |

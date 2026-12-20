@@ -538,3 +538,25 @@ Ctrl/⌘+滚轮缩放、拖空白平移、适应屏幕；右侧圆点折叠并�
 
 「导入榜单 → 自动弹印花核对窗 → 圈出印花款 / 往期补标」在趋势上升榜面板、上新节奏面板均已接线
 （`PrintFlag.bindImportPool` + `resetImportPool`，`print-past.js` 三个专区各自 mount）。
+
+### 9.6 后台左侧菜单栏吸顶（20261204F 修复）
+
+`css/style.css` 后面那条 `.sidebar, .admin-side { ... }` 合并规则里带了 `position: relative`，
+把前面对 `.admin-side`（`position: sticky; top: 70px`）和 `.sidebar`（`position: sticky; top: 78px`）的吸顶声明冲掉了。
+
+- 只删掉合并规则里的 `position: relative;`，其余圆角 / 发丝边 / 顶部细杏线 / 阴影不变；
+- 后台往下滚内容时左侧菜单固定在后台顶栏下方，菜单自身 `overflow-y: auto`（窗口矮时菜单内部滚动）；
+- 手机端（≤640px）断点里的 `.admin-side { position: static }` 保留，仍是顶部横排；
+- 自检：`node tests/t_css_sticky_sidebar.mjs`（6 项，按源码顺序算最终生效的 `position`，守住不被后置规则冲掉）。
+
+### 9.7 多周导出：并列 / 每周单独（20261204G）
+
+选了多周（如 49 / 50 / 51 周）时，导出坞「导出为」下拉旁多一个「多周导出」下拉
+（`#vx-opt-split`），只在「纵向 · 时间对比」且有效周列 ≥2 时显示，空周列（0 张）不计：
+
+- **并列（同页面）**：默认，行为与以前完全一样（多列并排导在一份里）；
+- **每周单独**：每周各导一份 —— 单页网页出多个 html（文件名带 `W49` 这种英文周次）、
+  分包 zip 是「外层目录 / 每周一个文件夹 / index.html + images/」、海报每周一张；
+  单独导出时去掉逐列画像 / 对比报告 / 「已自动隐藏 N 列」这类多列横比内容，
+  单列铺满后每行张数按原列数放大（图片大小与页面一致）。
+- 选择记在 `localStorage.vx_split_mode`；自检 `node tests/t_export_split_period.mjs`（75 项）。

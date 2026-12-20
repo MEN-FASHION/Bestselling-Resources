@@ -809,7 +809,7 @@ const SB = (() => {
       const { error } = await client.from("categories").insert({ name: n });
       if (error) throw new Error(error.message === "duplicate key value violates unique constraint \"categories_name_key\"" || (error.code === "23505") ? "该类目已存在" : (error.message || "新增失败"));
     },
-    /* ============ 尺码专属类目池（20261204E） ============
+    /* ============ 尺码专属类目池（20261204G） ============
        需求：大码的类目要能单独维护——默认是空的，后面需要哪个就加哪个，
              加进去的只出现在大码，跟标码那套彻底分开。
        实现：小表 rank_size_cats(size_type, name)，标码继续用 categories 字典。
@@ -3075,7 +3075,7 @@ async removeTrendRecord(id) {
     async rankFacetsBySource(src, periodType, sizeType) {
       const out = { sites: [], periods: [], categories: [] };
       const srcOk = src ? await this.rankSourceColumn() : false;
-      /* 20261204E：尺码分家（与营销节点榜同一口径）。大码 + 台账缺尺码列 → 空集，
+      /* 20261204G：尺码分家（与营销节点榜同一口径）。大码 + 台账缺尺码列 → 空集，
          否则大码页会把整套标码的类目 / 期次显示出来。 */
       const szWant = sizeType ? String(sizeType) : "";
       const szOk = szWant ? await this.rankBatchSizeColumn() : false;
@@ -3127,7 +3127,7 @@ async removeTrendRecord(id) {
         const probe = await client.from("rank_items").select("source").limit(1);
         if (probe.error) srcOk = false;
       } catch (e) { srcOk = false; }
-      /* 20261204E：兜底聚合也必须带尺码 —— 否则大码页会被标码的期次/类目"补满" */
+      /* 20261204G：兜底聚合也必须带尺码 —— 否则大码页会被标码的期次/类目"补满" */
       const szWant = sizeType ? String(sizeType) : "";
       const szOk = szWant ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(szWant, "item")) return { periods: [], categories: [], sites: [] };
@@ -3539,7 +3539,7 @@ async removeTrendRecord(id) {
           return src === "rank" ? (s === "" || s === "rank") : s === src;
         });
       }
-      /* 20261204E：删期次也按尺码分 —— 传了 sizeType 就只删那一套的批次 */
+      /* 20261204G：删期次也按尺码分 —— 传了 sizeType 就只删那一套的批次 */
       if (sizeType) {
         const bSzOk = await this.rankBatchSizeColumn();
         if (bSzOk) {
@@ -3562,7 +3562,7 @@ async removeTrendRecord(id) {
       };
       /* 20261113B：批次也要记数据域，后台台账才能按专区分开看 */
       if (b.source) payload.source = b.source;
-      /* 20261204E：批次记下尺码（标码 / 大码），前台两个按钮按它分家、台账按它分开看 */
+      /* 20261204G：批次记下尺码（标码 / 大码），前台两个按钮按它分家、台账按它分开看 */
       if (b.sizeType) payload.size_type = (String(b.sizeType) === "plus" ? "plus" : "standard");
       /* 20261113P：批次写入也走「缺列自愈」。
          以前这里是裸 insert：rank_batches 若还没有 source 列（补结构脚本没跑，
@@ -3628,7 +3628,7 @@ async removeTrendRecord(id) {
       /* 20261113B：只清「本专区」的数据，另一专区同槽位的数据不动 */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204E：尺码分家 —— 覆盖导入只清「同一尺码」这一套，另一套一条都不动 */
+      /* 20261204G：尺码分家 —— 覆盖导入只清「同一尺码」这一套，另一套一条都不动 */
       const sizeType = (o && o.sizeType) ? (String(o.sizeType) === "plus" ? "plus" : "standard") : "";
       const szOk = sizeType ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(sizeType, "item")) throw new Error("数据库还没执行尺码补丁（sql/patch_20261204A_size_type.sql）：现在不能清空大码数据");
@@ -3655,7 +3655,7 @@ async removeTrendRecord(id) {
         if (src && srcOk) bq = this._srcCond(bq, src);
         const { data } = await bq;
         let _bs = data || [];
-        /* 20261204E：台账也只删本次这一尺码的 */
+        /* 20261204G：台账也只删本次这一尺码的 */
         if (sizeType) {
           const bSzOk = await this.rankBatchSizeColumn();
           if (bSzOk) {
@@ -3682,7 +3682,7 @@ async removeTrendRecord(id) {
       const sites = ((o && o.sites) || []).filter(v => v != null && String(v).trim() !== "");
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204E：追加查重按尺码分家（同一张图在标码 / 大码各算一份） */
+      /* 20261204G：追加查重按尺码分家（同一张图在标码 / 大码各算一份） */
       const sizeType = (o && o.sizeType) ? (String(o.sizeType) === "plus" ? "plus" : "standard") : "";
       const szOk = sizeType ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(sizeType, "item")) return [];
@@ -3717,7 +3717,7 @@ async removeTrendRecord(id) {
       const sites = ((o && o.sites) || []).filter(v => v != null && String(v).trim() !== "");
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204E：条数也按尺码各算各的（不能把标码 + 大码加在一起） */
+      /* 20261204G：条数也按尺码各算各的（不能把标码 + 大码加在一起） */
       const sizeType = (o && o.sizeType) ? (String(o.sizeType) === "plus" ? "plus" : "standard") : "";
       const szOk = sizeType ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(sizeType, "item")) return 0;
@@ -3734,7 +3734,7 @@ async removeTrendRecord(id) {
         return (res && typeof res.count === "number") ? res.count : null;
       } catch (e) { return null; }
     },
-    /* 20261204E：把一批数据改成「标码 / 大码」（只改台账归类，不动图片数据），与营销节点榜同一做法 */
+    /* 20261204G：把一批数据改成「标码 / 大码」（只改台账归类，不动图片数据），与营销节点榜同一做法 */
     async setRankBatchSize(id, sizeType) {
       const bid = String(id || "").trim();
       if (!bid) throw new Error("缺少批次 ID");
@@ -3764,7 +3764,7 @@ async removeTrendRecord(id) {
       const category = (o && o.category) || "";
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : false;
-      /* 20261204E：只清本次这一尺码 */
+      /* 20261204G：只清本次这一尺码 */
       const sizeType = (o && o.sizeType) ? (String(o.sizeType) === "plus" ? "plus" : "standard") : "";
       const szOk = sizeType ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(sizeType, "item")) throw new Error("数据库还没执行尺码补丁（sql/patch_20261204A_size_type.sql）：现在不能清空大码数据");
@@ -3806,7 +3806,7 @@ async removeTrendRecord(id) {
          20261113C：新增 source 参数 —— 后台上传与台账按专区彻底分开，各面板只读自己的域。 */
       /* 20261114L：列探测改成问批次表本身（以前问的是条目表，两张表补列进度不一致时必然错判） */
       const withSrc = await this.rankBatchSourceColumn();
-      /* 20261204E：台账带上尺码；大码 + 缺列 → 空列表（绝不把标码台账当大码） */
+      /* 20261204G：台账带上尺码；大码 + 缺列 → 空列表（绝不把标码台账当大码） */
       const withSz = await this.rankBatchSizeColumn();
       const szWant = sizeType ? (String(sizeType) === "plus" ? "plus" : "standard") : "";
       if (szWant === "plus" && !withSz) return [];
@@ -3872,7 +3872,7 @@ async removeTrendRecord(id) {
             sites: sites,
             /* 空 source 的历史批次都属于趋势上升榜 */
             source: b.source ? String(b.source) : "rank",
-            /* 20261204E：只清这一批所属尺码的数据，另一套绝不动 */
+            /* 20261204G：只清这一批所属尺码的数据，另一套绝不动 */
             sizeType: b.size_type ? (String(b.size_type) === "plus" ? "plus" : "standard") : "",
           });
         } catch (e) { /* 条目清空失败仍继续删台账，由调用方提示 */ }
@@ -4207,7 +4207,7 @@ async removeTrendRecord(id) {
       /* 20261113B：按数据域删除（撤销本次导入时不能连带清掉其它专区） */
       const src = (o && o.source) || "";
       const srcOk = src ? await this.rankSourceColumn() : true;
-      /* 20261204E：撤销只撤本次这一尺码（撤销大码不会连带删掉标码） */
+      /* 20261204G：撤销只撤本次这一尺码（撤销大码不会连带删掉标码） */
       const sizeType = (o && o.sizeType) ? (String(o.sizeType) === "plus" ? "plus" : "standard") : "";
       const szOk = sizeType ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(sizeType, "item")) throw new Error("数据库还没执行尺码补丁（sql/patch_20261204A_size_type.sql）：现在不能撤销大码数据");
@@ -4423,7 +4423,7 @@ async removeTrendRecord(id) {
       return q.eq("source", src);
     },
 
-    /* ===== 20261204E：尺码类型（standard 标码 / plus 大码），与营销节点榜同一套口径 =====
+    /* ===== 20261204G：尺码类型（standard 标码 / plus 大码），与营销节点榜同一套口径 =====
        趋势上升榜 / 上新节奏共用 rank_items / rank_batches，靠 size_type 分家。
        库里还没有这一列时不报错，但口径必须严：标码照旧看全部历史数据（列缺失 = 全量），
        大码一律当空集 / 写操作拒绝 —— 绝不能把标码数据当大码读出来或删掉。 */
@@ -4974,14 +4974,14 @@ async removeTrendRecord(id) {
         if (f.periodType) q = q.eq("period_type", f.periodType);
         if (f.periods && f.periods.length) q = q.in("period_label", expandPeriods(f.periods));
         if (f.sites && f.sites.length) q = q.in("site", f.sites);
-        /* 20261204E：尺码分家（标码 / 大码），口径与营销节点榜一致 */
+        /* 20261204G：尺码分家（标码 / 大码），口径与营销节点榜一致 */
         if (f.sizeType && _sizeOk) q = _sizeType === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
         if (f.source && _srcOk) q = this._srcCond(q, f.source);
         return q.order("id", { ascending: true }).range(from, to);
       };
       /* 20261113B：按数据域隔离（趋势上升榜 / 上新节奏 / 标题组词台） */
       const _srcOk = f.source ? await this.rankSourceColumn() : true;
-      /* 20261204E：尺码类型过滤（标码 / 大码）；大码 + 缺列 → 直接当空集 */
+      /* 20261204G：尺码类型过滤（标码 / 大码）；大码 + 缺列 → 直接当空集 */
       const _sizeType = f.sizeType ? String(f.sizeType) : "";
       const _sizeOk = _sizeType ? await this.rankSizeColumn() : false;
       if (this._sizeBlocked && await this._sizeBlocked(_sizeType, "item")) return [];

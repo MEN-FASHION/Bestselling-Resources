@@ -1456,7 +1456,7 @@ a { color: var(--gold); }
 /* ---------- 侧边栏：纯白 + 发丝边 + 顶部细杏线 + 小号大写标题 ---------- */
 .sidebar, .admin-side {
   border-radius: 12px; border: 1px solid var(--line); background: var(--card);
-  box-shadow: 0 10px 30px rgba(20,20,20,.04); position: relative;
+  box-shadow: 0 10px 30px rgba(20,20,20,.04);
   border-top: 2px solid var(--gold);
 }
 .side-head, .tbs-title {

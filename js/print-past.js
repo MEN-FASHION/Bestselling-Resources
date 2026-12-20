@@ -129,7 +129,7 @@
     if (!_fac) { msg(el, "数据层未就绪，请强刷页面后重试", false); return; }
     msg(el, "正在读取类目 / 期次…");
     try {
-      /* 20261204E：类目 / 期次清单也按尺码取（标码、大码各一套，别把标码类目带进大码） */
+      /* 20261204G：类目 / 期次清单也按尺码取（标码、大码各一套，别把标码类目带进大码） */
       var f = (z.api === "SBX_EV")
         ? (await S.eventFacets(z.ptype, st.size || "standard") || {})
         : (await S.rankFacetsBySource(z.key, z.ptype, st.size || "standard") || {});
@@ -160,7 +160,7 @@
     st.cat = (el.querySelector(".pp-cat").value || "").trim();
     st.period = (el.querySelector(".pp-period").value || "").trim();
     st.site = (el.querySelector(".pp-site").value || "").trim();
-    /* 20261204E：尺码筛选（趋势上升榜 / 上新节奏 / 营销节点榜都有）—— 空 = 标码 + 大码一起读 */
+    /* 20261204G：尺码筛选（趋势上升榜 / 上新节奏 / 营销节点榜都有）—— 空 = 标码 + 大码一起读 */
     var _szSel = el.querySelector(".pp-size");
     st.size = _szSel ? String(_szSel.value) : "";
     if (st.size === "plus") {
@@ -189,7 +189,7 @@
         category: st.cat || undefined,
         periods: st.period ? [st.period] : undefined,
         sites: (useSite && st.site) ? [st.site] : undefined,
-        /* 20261204E：尺码筛选。空 = 两套一起读；其余只读那一套 */
+        /* 20261204G：尺码筛选。空 = 两套一起读；其余只读那一套 */
         sizeType: st.size || undefined,
         max: 20000
       });
@@ -243,7 +243,7 @@
     ST[key] = { cat: "", period: "", site: "", size: "standard", busy: false, cats: [], periods: [], sites: [] };
     var z = ZONES[key];
 
-    /* 20261204E：三个专区的往期补标都能按「标码 / 大码」筛（两套数据、两套类目都要分家） */
+    /* 20261204G：三个专区的往期补标都能按「标码 / 大码」筛（两套数据、两套类目都要分家） */
     var sizeSel =
       '<label>尺码<select class="pp-size">' +
         '<option value="standard" selected>标码</option>' +
@@ -255,7 +255,7 @@
       '<div class="pp-card">' +
         '<div class="pp-card-head">' +
           '<b>印花补标 · 往期</b>' +
-          '<span class="pp-ver">v20261204E</span>' +
+          '<span class="pp-ver">v20261204G</span>' +
           '<span class="pp-card-sub">' + esc(z.label) + '：按类目 / ' + (z.ptype === "event" ? "节点" : "期次") + '把<b>以前传过的表</b>读出来，逐张勾「是不是印花」，不用重传表格</span>' +
         '</div>' +
         '<div class="pp-card-row">' +
