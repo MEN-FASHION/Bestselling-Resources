@@ -32,6 +32,7 @@ const SB = (() => {
   }
 
 
+
   /* 20261122B：本轮未改任何取数 / 写库逻辑（渠道合并对比是纯只读页面，复用月度榜单
      与渠道图两个既有接口）。这里只随站点统一升级版本戳，便于核对缓存。 */
   const client = window.supabase.createClient(
@@ -2684,6 +2685,65 @@ async removeTrendRecord(id) {
       const z = dict[userId];
       return Array.isArray(z) ? z.slice() : [];
     },
+    // ============ 20261205B：前台导出「选项级」权限（site_settings.frontend_dims.export_opts） ============
+    /* 口径：export_zones 决定「这个专区能不能导出」；export_opts 决定「这个专区里哪些选项能用」。
+       没有配置（没有这个用户的键 / 没有这个专区的键）= 该专区已授权时全部选项可用（老数据无缝兼容）。
+       选项 key 与 js/view-export.js 的 EXPORT_OPTS 一一对应：
+         html 单页网页 · poster 高清海报 · pack 导出形态（内嵌单文件 / 网页+图片分包）
+         split 多周导出（并列 / 每周单独） · rep 带对比分析 */
+    _exportOpts: null,
+    _exportOptsAt: 0,
+    async _exportOptsLoad(force) {
+      if (!force && this._exportOpts && Date.now() - this._exportOptsAt < 30000) return this._exportOpts;
+      let m = {};
+      try {
+        const { data } = await client.from("site_settings").select("frontend_dims").eq("id", 1).maybeSingle();
+        const d = (data && data.frontend_dims) || {};
+        if (d.export_opts && typeof d.export_opts === "object" && !Array.isArray(d.export_opts)) m = d.export_opts;
+      } catch (e) { m = {}; }
+      this._exportOpts = m; this._exportOptsAt = Date.now();
+      return m;
+    },
+    // 前台：当前登录用户的导出选项权限。{ all: true } = 超管；否则 zones = { 专区: ["html", ...] }
+    async myExportOpts() {
+      const s = await client.auth.getSession();
+      const uid = s?.data?.session?.user?.id;
+      if (!uid) return { all: false, zones: {} };
+      try {
+        const { data } = await client.from("profiles").select("role").eq("user_id", uid).maybeSingle();
+        if (data && String(data.role || "") === "super_admin") return { all: true, zones: {} };
+      } catch (e) { /* 读不到角色就按普通用户处理 */ }
+      const dict = await this._exportOptsLoad();
+      const z = dict[uid];
+      return { all: false, zones: (z && typeof z === "object" && !Array.isArray(z)) ? z : {} };
+    },
+    // 超管：读取某用户的导出选项权限（{ 专区: [选项key...] }）
+    async getUserExportOpts(userId) {
+      const dict = await this._exportOptsLoad(true);
+      const z = dict[userId];
+      return (z && typeof z === "object" && !Array.isArray(z)) ? z : {};
+    },
+    // 超管：写入某用户的导出选项权限（空对象 = 收回全部选项级限制，回到「整专区全部可用」）
+    async setUserExportOpts(userId, opts) {
+      const src = (opts && typeof opts === "object" && !Array.isArray(opts)) ? opts : {};
+      const clean = {};
+      Object.keys(src).forEach((z) => {
+        if (!z) return;
+        const arr = Array.isArray(src[z]) ? src[z].filter(Boolean) : [];
+        if (arr.length) clean[z] = [...new Set(arr)];
+      });
+      const { data } = await client.from("site_settings").select("frontend_dims").eq("id", 1).maybeSingle();
+      const dims = Object.assign({}, (data && data.frontend_dims) || {});
+      const m = Object.assign({}, dims.export_opts || {});
+      if (Object.keys(clean).length) m[userId] = clean;
+      else delete m[userId];
+      dims.export_opts = m;
+      const { error } = await client.from("site_settings")
+        .update({ frontend_dims: dims, updated_at: new Date().toISOString() }).eq("id", 1);
+      if (error) throw new Error(error.message || "保存导出选项权限失败");
+      this._exportOpts = m; this._exportOptsAt = Date.now();
+      return clean;
+    },
     // 超管：写入某用户的导出专区清单（空数组 = 收回权限）
     async setUserExportZones(userId, zones) {
       const clean = [...new Set((zones || []).filter(Boolean))];
@@ -3004,7 +3064,9 @@ async removeTrendRecord(id) {
       const { data, error } = await client.rpc("rank_facets");
       if (error) throw new Error(error.message || "读取筛选清单失败");
       const o = (Array.isArray(data) ? data[0] : data) || {};
-      return { sites: o.sites || [], periods: o.periods || [], categories: o.categories || [] };
+      /* 20261205A：脏站点名（null / undefined / NaN 这类占位词）不是国家，不能进筛选项 */
+      const badSite = (v) => { const s = String(v == null ? "" : v).trim(); return !s || /^(null|undefined|nan|none|nil|na)$/i.test(s); };
+      return { sites: (o.sites || []).filter((v) => !badSite(v)), periods: o.periods || [], categories: o.categories || [] };
     },
     /* 20261104H：按「周度 / 月度」分别取前台筛选清单。
        周度榜与月度榜（上新节奏）共用 rank_items / rank_batches 两张表，
@@ -3064,6 +3126,9 @@ async removeTrendRecord(id) {
         if (cl.length) out.categories = out.categories.filter((c) => cats[c]);
         if (sl.length) out.sites = out.sites.filter((s) => sites[s]);
       }
+      /* 20261205A：脏站点名（null / undefined / NaN 这类占位词）不是国家，不能进筛选项 */
+      const badS = (v) => { const s = String(v == null ? "" : v).trim(); return !s || /^(null|undefined|nan|none|nil|na)$/i.test(s); };
+      out.sites = (out.sites || []).filter((v) => !badS(v));
       return out;
     },
 
@@ -3112,7 +3177,9 @@ async removeTrendRecord(id) {
       } catch (e) { /* 读不到批次 → 返回空，前台按"无数据"处理 */ }
       out.periods = Object.keys(per).sort();
       out.categories = Object.keys(cats);
-      out.sites = Object.keys(sites);
+      /* 20261205A：脏站点名（null / undefined / NaN 这类占位词）不是国家，不能进筛选项 */
+      const badS = (v) => { const s = String(v == null ? "" : v).trim(); return !s || /^(null|undefined|nan|none|nil|na)$/i.test(s); };
+      out.sites = Object.keys(sites).filter((v) => !badS(v));
       return out;
     },
 
@@ -3164,7 +3231,9 @@ async removeTrendRecord(id) {
         });
         if (rows.length < 1000) break;
       }
-      return { periods: Object.keys(per).sort(), categories: Object.keys(cats), sites: Object.keys(sites) };
+      /* 20261205A：脏站点名（null / undefined / NaN 这类占位词）不是国家，不能进筛选项 */
+      const badS = (v) => { const s = String(v == null ? "" : v).trim(); return !s || /^(null|undefined|nan|none|nil|na)$/i.test(s); };
+      return { periods: Object.keys(per).sort(), categories: Object.keys(cats), sites: Object.keys(sites).filter((v) => !badS(v)) };
     },
 
     /* 榜单数据自检：导出「库里到底有什么」+「前台筛选到底读到什么」。
@@ -3352,11 +3421,17 @@ async removeTrendRecord(id) {
         });
         if (rows.length < 1000) break;
       }
-      return Object.keys(out);
+      /* 20261205A：脏站点名（null / undefined / NaN 这类占位词）不是国家，不能进筛选项 */
+      const badS = (v) => { const s = String(v == null ? "" : v).trim(); return !s || /^(null|undefined|nan|none|nil|na)$/i.test(s); };
+      return Object.keys(out).filter((v) => !badS(v));
     },
     async addRankSite(name) {
       const n = (name || "").trim();
       if (!n) throw new Error("站点名不能为空");
+      /* 20261205B：null / undefined 这类占位词不是国家站点，不能加进站点清单 */
+      if (/^(null|undefined|nan|none|nil|na)$/i.test(n.replace(/[\s·．.、,，/|｜_\-—－:：'"“”‘’（）()\[\]【】]/g, ""))) {
+        throw new Error("站点名不能是 null / undefined 这类占位词");
+      }
       const { error } = await client.from("rank_sites").insert({ name: n });
       if (error) {
         if (error.code === "23505") throw new Error("该站点已存在");

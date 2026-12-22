@@ -68,7 +68,7 @@ ok(keys.indexOf("rank") === 0, "第一项是趋势上升榜");
 ok(keys.indexOf("rhythm") === keys.indexOf("event") + 1, "上新节奏紧接营销节点榜");
 
 console.log("六、保存链路：勾选值原样写入，不做白名单裁剪");
-ok(/document\.querySelectorAll\("#perm-edit-export-zones input:checked"\)/.test(PERM),
+ok(/document\.querySelectorAll\("#perm-edit-export-zones \.perm-export-zone-cb:checked"\)/.test(PERM),
    "保存时读的是勾选框里的值");
 ok(/setUserExportZones\(uid, exportZones\)/.test(PERM), "统一写入 site_settings.frontend_dims.export_zones");
 ok(/cb\.value = z\.key/.test(PERM), "勾选框的值就是专区 key（与前台 state.zone 同一套写法）");

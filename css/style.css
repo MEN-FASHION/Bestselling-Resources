@@ -2001,6 +2001,10 @@ th { text-transform: uppercase; letter-spacing: 1px; font-size: 11px; color: var
 .perm-zone-item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--txt); padding: 6px 12px; border: 1px solid rgba(0,0,0,.12); border-radius: 999px; cursor: pointer; transition: all .15s; }
 .perm-zone-item:hover { border-color: var(--gold); }
 .perm-zone-item input { accent-color: var(--gold); width: 14px; height: 14px; cursor: pointer; }
+/* 20261205B：导出权限里每个专区下的选项级勾选（缩进 + 细一点） */
+.perm-export-zone { display: block; width: 100%; margin-bottom: 4px; }
+.perm-export-opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px 26px; padding-left: 10px; border-left: 2px solid rgba(0,0,0,.08); }
+.perm-export-opt { font-size: 12px; padding: 3px 9px; color: var(--muted, #666); }
 .rg-btnrow { margin-top: 16px; display: flex; justify-content: flex-end; }
 
 /* 招品 / BESTSELLER 左侧类目菜单栏 */

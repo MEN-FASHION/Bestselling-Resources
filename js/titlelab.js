@@ -147,7 +147,10 @@
     S.facets.sites = (f && f.sites) || [];
     try {
       var raw = await SBX.listRankSites();
-      var def = (raw || []).map(function (x) { return x && x.name; }).filter(function (v) { return v && String(v).trim(); });
+      var def = (raw || []).map(function (x) { return x && x.name; }).filter(function (v) {
+        if (!v || !String(v).trim()) return false;
+        return !(window.SiteNorm && window.SiteNorm.isJunk && window.SiteNorm.isJunk(v));
+      });
       if (def.length) S.facets.sites = def.slice();
     } catch (e) { /* 读不到就用数据里出现过的站点 */ }
     try {

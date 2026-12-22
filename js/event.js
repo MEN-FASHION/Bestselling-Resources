@@ -86,7 +86,7 @@
   /* 20261129Q：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些节点 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过节点时记下来，工具条上说明
-  var BUILD = "20261204G";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261205B";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -929,7 +929,8 @@
       return { name: g.name, members: (g.members || []).filter(siteVisible) };
     }).filter(function (g) { return g && g.name && g.members.length; });
     if (SEL_GROUP && !GROUPS.some(function (g) { return g.name === SEL_GROUP; })) SEL_GROUP = "";
-    SEL_SITES = (SEL_SITES || []).filter(siteVisible);
+    /* 20261205A：脏站点（null / undefined 这类占位词）不进筛选项、也不能被选中 */
+    SEL_SITES = (SEL_SITES || []).filter(function (s) { return siteVisible(s) && !!siteKey(s); });
     SEL_PERIODS = (SEL_PERIODS || []).filter(periodVisible);
     SEL_CATS = (SEL_CATS || []).filter(function (c) { return (FACETS.categories || []).indexOf(c) >= 0; });
     normalizeSingle();
@@ -5498,7 +5499,7 @@
       var _m = _qs.get("mode"); if (_m === "h" || _m === "v" || _m === "c") { if (_m !== MODE) _modeFromUrl = true; MODE = _m; }
       var _z = _qs.get("size"); if (_z === "s" || _z === "m" || _z === "l") SIZE = _z;
       var _c = _qs.get("cat"); if (_c) CAT = _c;
-      var _ss = (_qs.get("sites") || "").split(",").filter(function (v) { return v.trim(); });
+      var _ss = (_qs.get("sites") || "").split(",").filter(function (v) { return v.trim() && !!siteKey(v); });
       if (_ss.length) {
         if (_ss.indexOf(SITE_ALL_KEY) >= 0) SITE_ALL = true;
         else SEL_SITES = _ss;

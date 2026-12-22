@@ -15,6 +15,17 @@
 var client = null;
 /* 列白名单被服务端整体拒绝后就不再试（与榜单页同一语义，本域独立记一份） */
 var COLS_REJECTED = false;
+/* 20261205A：脏站点名过滤（null / undefined / NaN 这类占位词不是国家站点） */
+function _siteCleanList(list) {
+  var JUNK = /^(null|undefined|nan|none|nil|na)$/;
+  var bad = function (v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return true;
+    var k = s.toLowerCase().replace(/[\s·．.、,，/|｜_\-—－:：'"“”‘’（）()\[\]【】]/g, "");
+    return !k || JUNK.test(k);
+  };
+  return (Array.isArray(list) ? list : []).filter(function (v) { return !bad(v); });
+}
 function _evClient() {
   if (!client) client = window.__tbClient;
   if (!client) throw new Error("数据层未就绪，请刷新页面");
@@ -250,7 +261,7 @@ Object.assign(window.SBX_EV, {
       } catch (e) { /* 读不到批次 → 返回空，前台按"无数据"处理 */ }
       out.periods = Object.keys(per).sort();
       out.categories = Object.keys(cats);
-      out.sites = Object.keys(sites);
+      out.sites = _siteCleanList(Object.keys(sites));
       return out;
     },
     async rankFacetsByType(periodType, sizeType) {

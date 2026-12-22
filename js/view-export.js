@@ -50,7 +50,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261204G";
+  var BUILD = "20261205B";
 
   var LABELS = {
     rank: "趋势上升榜",
@@ -84,6 +84,9 @@
     packMode: false,  // 20261129Z：false=图片内嵌单文件；true=网页+图片分离的压缩包
     splitPer: false,  // 20261204G：多周导出 false=并列（按页面）/ true=按周单独
     textless: false,  // 导出物是否去掉所有文字（boot 时按专区设定：只有榜单/上新节奏保留文字）
+    optsAllowed: null, // 20261205B：本专区允许的导出选项（null = 未限制，全部可用）
+    modeWrap: null,
+    repWrap: null,
     dock: null,
     htmlBtn: null,
     posterBtn: null,
@@ -139,6 +142,39 @@
     }).catch(function () { return false; });
   }
 
+  /* 20261205B · 导出选项级权限：专区能不能导出由 myExportZones 决定，
+     专区里「哪些选项能用」由 myExportOpts 决定（超管在后台逐项勾选）。
+     没配过的专区 = 全部选项可用（老数据兼容）；超管 = 全部可用。 */
+  var EXPORT_OPTS = ["html", "poster", "pack", "split", "rep"];
+  function loadOpts() {
+    var SB = SBx();
+    if (!SB || typeof SB.myExportOpts !== "function") return Promise.resolve(null);
+    return SB.myExportOpts().then(function (r) {
+      if (!r) return null;
+      if (r.all) return null;
+      var z = (r.zones || {})[state.zone];
+      if (!Array.isArray(z)) return null;
+      return z.slice();
+    }).catch(function () { return null; });
+  }
+  function optOn(k) {
+    if (!state.optsAllowed) return true;
+    return state.optsAllowed.indexOf("*") >= 0 || state.optsAllowed.indexOf(k) >= 0;
+  }
+  /* 把选项级权限落到导出坞上：没权限的选项直接不显示（不是禁用，避免误会成故障） */
+  function applyOpts() {
+    var onHtml = optOn("html"), onPoster = optOn("poster");
+    if (state.htmlBtn) state.htmlBtn.style.display = onHtml ? "" : "none";
+    if (state.posterBtn) state.posterBtn.style.display = onPoster ? "" : "none";
+    if (state.modeWrap) state.modeWrap.style.display = optOn("pack") ? "" : "none";
+    if (!optOn("pack")) state.packMode = false;
+    if (state.repWrap) state.repWrap.style.display = (optOn("rep") && !state.textless) ? "" : "none";
+    if (!optOn("rep")) state.withRep = false;
+    if (state.splitWrap && !optOn("split")) state.splitWrap.style.display = "none";
+    /* 一个导出按钮都没有：给一句明确说明，而不是一个空坞 */
+    if (!onHtml && !onPoster && state.tip) state.tip.textContent = "当前账号在本专区没有可用的导出选项";
+  }
+
   /* ---------------- 悬浮入口 ---------------- */
   function buildDock() {
     if (state.dock) return state.dock;
@@ -190,6 +226,7 @@
       writePackOpt(state.packMode);
     };
     d.appendChild(modeWrap);
+    state.modeWrap = modeWrap;
     /* 20261204G：多周导出方式 —— 只在「选了 ≥2 周」时出现，默认并列（与以前一致） */
     var splitWrap = document.createElement("label");
     splitWrap.className = "vx-opt vx-opt-mode vx-opt-split";
@@ -237,6 +274,7 @@
     d.appendChild(lab);
     /* 只出图的专区：对比分析整块本身就是文字，导不出也不需要，开关一并隐藏 */
     if (state.textless) lab.style.display = "none";
+    state.repWrap = lab;
     d.appendChild(b1);
     d.appendChild(b2);
     document.body.appendChild(d);
@@ -246,6 +284,7 @@
     state.tip = tip;
     b1.onclick = function () { runHtml(); };
     b2.onclick = function () { runPoster(); };
+    applyOpts();
     return d;
   }
   function showDock(on) {
@@ -346,7 +385,7 @@
   function refreshSplitUI() {
     if (!state.splitWrap) return;
     var names = periodColumnNames();
-    var show = names.length >= 2;
+    var show = names.length >= 2 && optOn("split");
     state.splitWrap.style.display = show ? "" : "none";
     var unit = periodUnit();
     if (state.splitTxt) state.splitTxt.textContent = "多" + unit + "导出";
@@ -2087,6 +2126,7 @@
 
   /* ---------- ① 单页网页 ---------- */
   function runHtml() {
+    if (!optOn("html")) { toast("当前账号没有「单页网页」导出权限，请联系超级管理员开通", false); return Promise.resolve(); }
     var secs = ready();
     if (!secs) return Promise.resolve();
 
@@ -2215,6 +2255,7 @@
 
   /* ---------- ② 高清海报 ---------- */
   function runPoster() {
+    if (!optOn("poster")) { toast("当前账号没有「高清海报」导出权限，请联系超级管理员开通", false); return Promise.resolve(); }
     var secs = ready();
     if (!secs) return Promise.resolve();
 
@@ -2304,9 +2345,12 @@
     return loadPerm().then(function (ok) {
       state.allowed = !!ok;
       state.booted = true;
-      if (ok) { showDock(true); watchSplitUI(); refreshSplitUI(); }
-      else scheduleRecheck();
-      return ok;
+      if (!ok) { scheduleRecheck(); return ok; }
+      return loadOpts().then(function (list) {
+        state.optsAllowed = list;
+        showDock(true); watchSplitUI(); refreshSplitUI(); applyOpts();
+        return ok;
+      });
     });
   }
 
@@ -2331,8 +2375,13 @@
   function recheck() {
     if (!state.zone || state.allowed) return Promise.resolve(state.allowed);
     return loadPerm().then(function (ok) {
-      if (ok) { state.allowed = true; showDock(true); watchSplitUI(); refreshSplitUI(); }
-      return !!ok;
+      if (!ok) return false;
+      return loadOpts().then(function (list) {
+        state.allowed = true;
+        state.optsAllowed = list;
+        showDock(true); watchSplitUI(); refreshSplitUI(); applyOpts();
+        return true;
+      });
     });
   }
 

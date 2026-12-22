@@ -1,4 +1,4 @@
-/* 20261204G · 多周导出：选了多周（如 49 / 50 / 51 周）时
+/* 20261205B · 多周导出：选了多周（如 49 / 50 / 51 周）时
  *   「并列（同页面）」保持原样，多列并排导出；
  *   「每周单独」每一周各导一份：网页单文件 → 3 个 html；分包 → 一个 zip 里每周一个文件夹；
  *   海报 → 每周单独的海报。
@@ -311,8 +311,8 @@ console.log("一、导出坞：多周导出下拉（并列 / 每周单独）");
     "只认「纵向 · 时间对比」（mode=v）—— 国家/类目对比不会把国家列当周次拆");
   ok(/state\.zone === "rank" \|\| state\.zone === "rhythm" \|\| state\.zone === "event"/.test(SRC),
     "只对趋势上升榜 / 上新节奏 / 营销节点榜开放");
-  ok(/rank\.html[\s\S]*view-export\.js\?v=20261204G/.test(PAGE_RAK) && /view-export\.js\?v=20261204G/.test(PAGE_EVT),
-    "榜单页与节点页的资源版本戳都是 20261204G");
+  ok(/rank\.html[\s\S]*view-export\.js\?v=20261205B/.test(PAGE_RAK) && /view-export\.js\?v=20261205B/.test(PAGE_EVT),
+    "榜单页与节点页的资源版本戳都是 20261205B");
 }
 
 console.log("二、选了 3 周：出现选项；只有 1 周或不是时间对比时隐藏");

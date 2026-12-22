@@ -21,7 +21,7 @@
   const SOURCE = "event";
   /* 20261129T：面板标题旁的版本徽标由这里写入 —— HTML 里留空，
      所以「徽标是空的」= 浏览器在用旧版 js（这是刚踩过的坑：包已更新，页面还是旧脚本）。 */
-  const BUILD = "20261204G";
+  const BUILD = "20261205B";
 
   let rankSites = [];     // [{id,name,sort_order}]
   let rankCats = [];      // 台账筛选 / 导出用的类目总清单（标码字典 + 大码池）
@@ -482,6 +482,24 @@
     });
   }
 
+
+  /* 20261205A：站点勾选记在本地 —— 上传必须严格按后台选定的站点走。
+     以前勾选只存在当前页面上：面板一重建（打开面板 / 加删站点）勾选就被清空，
+     下一次上传悄悄退回「按表格销量站点列逐行取」，表里的 null 就成了一个新站点。
+     现在：勾选一变就记住，重建时按记住的恢复（已被删掉的站点不恢复）。 */
+  function evSiteMemo(v) {
+    try {
+      if (v === undefined) {
+        var raw = localStorage.getItem("sb.event.pickSites");
+        if (!raw) return [];
+        var arr = JSON.parse(raw);
+        return Array.isArray(arr) ? arr.map(function (x) { return String(x); }) : [];
+      }
+      localStorage.setItem("sb.event.pickSites", JSON.stringify((v || []).map(function (x) { return String(x); })));
+    } catch (e) { /* 隐私模式忽略 */ }
+    return [];
+  }
+
   function renderRankSiteDefaults() {
     const box = $("#ev-site-defaults");
     if (!box) return;
@@ -490,12 +508,21 @@
       box.innerHTML = '<span class="hint">（先添加站点）</span>';
       return;
     }
+    const picked = evSiteMemo();
     rankSites.forEach(s => {
       const l = document.createElement("label");
       l.className = "chk";
       l.innerHTML = '<input type="checkbox" value="' + escAttr(s.name) + '"> ' + escHtml(s.name);
       const cb = l.querySelector('input');
-      if (cb) cb.addEventListener("change", () => { if (rankParsed) renderRankPreview(); });
+      if (cb) {
+        if (picked.indexOf(String(s.name)) >= 0) cb.checked = true;
+        cb.addEventListener("change", () => {
+          const cur = Array.prototype.map.call(
+            box.querySelectorAll('input[type="checkbox"]:checked'), c => c.value);
+          evSiteMemo(cur);
+          if (rankParsed) renderRankPreview();
+        });
+      }
       box.appendChild(l);
     });
   }

@@ -17,7 +17,7 @@ let permUsers = [];
    是这类后台问题最常见的原因。这里把脚本自己的版本号直接画在「前台导出权限」标题上，
    顺便读一下自己被引用的 ?v= —— 两个数字对不上，就说明 admin.html 没跟着更新。
    没有这行字 = 浏览器跑的还是老脚本（老脚本里没有这段代码）。 */
-const PERM_BUILD = "20261204G";
+const PERM_BUILD = "20261205B";
 const PERM_SRC_VER = (function () {
   try {
     const s = (document.currentScript && document.currentScript.src) || "";
@@ -86,6 +86,19 @@ const PERM_EXPORT_ZONES = [
   { key: "movement", label: "品牌动向" },
   { key: "visual", label: "视觉专区" },
 ];
+
+/* 20261205B：前台导出「选项级」权限 —— 逐专区勾选该管理员能用哪些导出选项。
+   key 与 js/view-export.js 的 EXPORT_OPTS 一一对应。
+   没配过的专区 = 全部选项默认可用（老数据兼容）；全不勾时存哨兵 ["__none__"]，
+   表示本专区一个导出选项都不给（不能存空数组，否则会被当成「没限制」）。 */
+const EXPORT_OPTIONS = [
+  { key: "html", label: "单页网页" },
+  { key: "poster", label: "高清海报" },
+  { key: "pack", label: "导出形态（内嵌单文件 / 网页+图片分包）" },
+  { key: "split", label: "多周导出（并列 / 每周单独）" },
+  { key: "rep", label: "带对比分析" },
+];
+const EXPORT_OPT_NONE = "__none__";
 
 // 跟随全局 = 显示全局 frontend_zone_visibility 中可见的专区；供权限表「已授权专区」列直接列出
 let permGlobalZones = [];
@@ -518,29 +531,55 @@ async function loadPermForUser(user) {
       SB.getUserFrontendZones(u.user_id).catch(() => []),
       SB.getUserManageZones(u.user_id).catch(() => []),
       (typeof SB.getUserExportZones === "function" ? SB.getUserExportZones(u.user_id) : Promise.resolve([])).catch(() => []),
-    ]).then(([allCats, perm, frontZones, manageZones, exportZones]) => {
+      (typeof SB.getUserExportOpts === "function" ? SB.getUserExportOpts(u.user_id) : Promise.resolve({})).catch(() => ({})),
+    ]).then(([allCats, perm, frontZones, manageZones, exportZones, exportOpts]) => {
       permEditAllCats = allCats;
       renderPermEditCats(allCats, perm);
       const fz = permZonesWithMerge((frontZones || []).filter(z => z !== ZONE_NONE));
       renderPermEditZones(fz.list, "#perm-edit-zones", fz.auto);
       renderPermEditZones(manageZones, "#perm-edit-manage-zones");
-      renderPermEditExport(exportZones, "#perm-edit-export-zones");
+      renderPermEditExport(exportZones, "#perm-edit-export-zones", exportOpts);
     });
   }
 
-// 前台导出权限：勾选框（只列已实现导出的专区）
-function renderPermEditExport(checked, containerId) {
+// 前台导出权限：勾选框（只列已实现导出的专区）+ 每个专区下的选项级勾选（20261205B）
+function renderPermEditExport(checked, containerId, opts) {
     const box = $(containerId || "#perm-edit-export-zones");
     if (!box) return;
     box.innerHTML = "";
     const set = new Set((checked || []));
+    const optMap = (opts && typeof opts === "object" && !Array.isArray(opts)) ? opts : {};
     PERM_EXPORT_ZONES.forEach(z => {
+      const wrap = document.createElement("div");
+      wrap.className = "perm-export-zone";
+      wrap.setAttribute("data-zone", z.key);
+
       const lab = document.createElement("label");
       lab.className = "perm-zone-item";
       const cb = document.createElement("input");
       cb.type = "checkbox"; cb.value = z.key; cb.checked = set.has(z.key);
+      cb.className = "perm-export-zone-cb";
       lab.appendChild(cb); lab.appendChild(document.createTextNode(z.label));
-      box.appendChild(lab);
+      wrap.appendChild(lab);
+
+      /* 选项级：勾了本专区才展开；该专区没单独配过 = 全选（老数据兼容） */
+      const sub = document.createElement("div");
+      sub.className = "perm-export-opts";
+      sub.style.display = cb.checked ? "" : "none";
+      const cur = Array.isArray(optMap[z.key]) ? optMap[z.key] : null;
+      EXPORT_OPTIONS.forEach(o => {
+        const l2 = document.createElement("label");
+        l2.className = "perm-zone-item perm-export-opt";
+        const c2 = document.createElement("input");
+        c2.type = "checkbox"; c2.value = o.key;
+        c2.className = "perm-export-opt-cb";
+        c2.checked = cur ? cur.indexOf(o.key) >= 0 : true;
+        l2.appendChild(c2); l2.appendChild(document.createTextNode(o.label));
+        sub.appendChild(l2);
+      });
+      cb.addEventListener("change", () => { sub.style.display = cb.checked ? "" : "none"; });
+      wrap.appendChild(sub);
+      box.appendChild(wrap);
     });
     /* 版本自证：能看见这行字，说明跑的就是带「营销节点榜」的这一版；
        括号里出现「引用 ?v=…」，说明 HTML 还是旧的（js 换了、html 没换）。 */
@@ -630,7 +669,15 @@ function updatePermEditCatCount() {
     const cats = [...document.querySelectorAll("#perm-edit-cats input:checked")].map(i => i.value);
     const frontZones = [...document.querySelectorAll("#perm-edit-zones input:checked")].map(i => i.value);
     const manageZones = [...document.querySelectorAll("#perm-edit-manage-zones input:checked")].map(i => i.value);
-    const exportZones = [...document.querySelectorAll("#perm-edit-export-zones input:checked")].map(i => i.value);
+    const exportZones = [...document.querySelectorAll("#perm-edit-export-zones .perm-export-zone-cb:checked")].map(i => i.value);
+    /* 20261205B：逐专区的选项级勾选；一个都没勾存哨兵（不能存空数组，那会被当成「没限制」） */
+    const exportOpts = {};
+    document.querySelectorAll("#perm-edit-export-zones .perm-export-zone").forEach(zw => {
+      const zcb = zw.querySelector(".perm-export-zone-cb");
+      if (!zcb || !zcb.checked) return;
+      const arr = [...zw.querySelectorAll(".perm-export-opt-cb:checked")].map(i => i.value);
+      exportOpts[zcb.value] = arr.length ? arr : [EXPORT_OPT_NONE];
+    });
     try {
       /* 逐项写库：备注 / 标签 / 角色 / 可见专区 / 可管专区各自独立。
          这几处对应 profiles 表的不同列，历史上加过好几轮列；某一张库少了其中一列，
@@ -651,6 +698,9 @@ function updatePermEditCatCount() {
       await step("后台可管理专区", () => SB.setUserManageZones(uid, manageZones));
       // 前台导出权限（site_settings.frontend_dims.export_zones）
       await step("前台导出权限", () => SB.setUserExportZones(uid, exportZones));
+      await step("前台导出选项", () => (typeof SB.setUserExportOpts === "function"
+        ? SB.setUserExportOpts(uid, exportOpts)
+        : Promise.resolve()));
       // 类目授权：与界面「跨专区统一生效」语义一致，写入全部四个专区
       // （无论超管是否勾了后台可管理专区，管理员在任一被授权专区上传都可受该类目约束）
       // 注意：已下线的专区不要再写入；新增专区若要卡类目，在这里补 key

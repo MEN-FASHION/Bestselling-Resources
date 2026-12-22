@@ -83,10 +83,22 @@
       .toLowerCase();
   }
 
+  /* 20261205A：脏站点名。
+     表格的「销量站点」列经常出现 null / undefined / NaN（数据库导出、公式结果），
+     它们不是国家，却被当成一个真实站点塞进了前台「国家站点」菜单 —— 菜单里多出一个
+     「NULL」，选中后永远筛不到数据（提示「所选站点（null）没有数据」）。
+     这里统一认定：这些占位词一律当作「没有站点」。 */
+  var JUNK = /^(null|undefined|nan|none|nil|na)$/;
+  function isJunk(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return true;
+    return JUNK.test(squash(s));
+  }
+
   /* 清洗：去掉「(US)」「（美国）」这类补充说明、去掉「站 / 站点 / 国家 / 地区 / 市场」后缀 */
   function clean(v) {
     var s = String(v == null ? "" : v).trim();
-    if (!s) return "";
+    if (!s || isJunk(s)) return "";
     s = s.replace(/[（(\[【][^）)\]】]*[）)\]】]/g, "").trim();   /* 括号里的补充说明 */
     s = s.replace(/(站点|站|国家|地区|市场)$/g, "").trim();
     /* 「美国-全托管」「美国 / 半托管」这类：只取第一段 */
@@ -113,7 +125,7 @@
   /* 在给定清单里找归一后同名的那一项，返回清单里的写法；找不到返回清洗后的原文 */
   function resolve(v, list) {
     var raw = String(v == null ? "" : v).trim();
-    if (!raw) return "";
+    if (!raw || isJunk(raw)) return "";
     var k = key(raw);
     if (Array.isArray(list)) {
       for (var i = 0; i < list.length; i++) {
@@ -133,8 +145,8 @@
     return key(a) !== "" && key(a) === key(b);
   }
 
-  global.SiteNorm = { key: key, clean: clean, resolve: resolve, same: same, ALIAS: ALIAS };
+  global.SiteNorm = { key: key, clean: clean, resolve: resolve, same: same, isJunk: isJunk, ALIAS: ALIAS };
   if (typeof module === "object" && module.exports) {
-    module.exports = { key: key, clean: clean, resolve: resolve, same: same, ALIAS: ALIAS };
+    module.exports = { key: key, clean: clean, resolve: resolve, same: same, isJunk: isJunk, ALIAS: ALIAS };
   }
 })(typeof window !== "undefined" ? window : globalThis);

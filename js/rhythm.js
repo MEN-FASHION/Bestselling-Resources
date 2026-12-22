@@ -392,7 +392,7 @@
   }          // { key, items }
   var ITEMS_BY_URL = {};     // 灯箱用：url → 条目
 
-  var BUILD = "20261204G";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261205B";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
 
   /* ---------------- 期次排序 ---------------- */
   function periodKey(p) {
@@ -801,7 +801,8 @@
       return { name: g.name, members: (g.members || []).filter(siteVisible) };
     }).filter(function (g) { return g && g.name && g.members.length; });
     if (SEL_GROUP && !GROUPS.some(function (g) { return g.name === SEL_GROUP; })) SEL_GROUP = "";
-    SEL_SITES = (SEL_SITES || []).filter(siteVisible);
+    /* 20261205A：脏站点（null / undefined 这类占位词）不进筛选项、也不能被选中 */
+    SEL_SITES = (SEL_SITES || []).filter(function (s) { return siteVisible(s) && !!siteKey(s); });
     SEL_PERIODS = (SEL_PERIODS || []).filter(periodVisible);
     SEL_CATS = (SEL_CATS || []).filter(function (c) { return (FACETS.categories || []).indexOf(c) >= 0; });
     normalizeSingle();
@@ -4881,7 +4882,7 @@
     var _defined = [];
     try {
       var _raw = await SBX.listRankSites();
-      _defined = (_raw || []).map(function (s) { return s && s.name; }).filter(function (v) { return v && String(v).trim(); });
+      _defined = (_raw || []).map(function (s) { return s && s.name; }).filter(function (v) { return v && String(v).trim() && !!siteKey(v); });
     } catch (e) { _defined = []; }
     if (_defined.length) FACETS.sites = _defined.slice();
     applyHiddenFilter();                       /* 隐藏的站点 / 月份不参与前台筛选 */
@@ -4908,7 +4909,7 @@
       var _m = _qs.get("mode"); if (_m === "h" || _m === "v" || _m === "c") { if (_m !== MODE) _modeFromUrl = true; MODE = _m; }
       var _z = _qs.get("size"); if (_z === "s" || _z === "m" || _z === "l") SIZE = _z;
       var _c = _qs.get("cat"); if (_c) CAT = _c;
-      var _ss = (_qs.get("sites") || "").split(",").filter(function (v) { return v.trim(); });
+      var _ss = (_qs.get("sites") || "").split(",").filter(function (v) { return v.trim() && !!siteKey(v); });
       if (_ss.length) SEL_SITES = _ss;
       var _g = _qs.get("group");
       if (_g && GROUPS.some(function (x) { return x.name === _g; })) SEL_GROUP = _g;

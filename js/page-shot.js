@@ -25,7 +25,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261204G";
+  var BUILD = "20261205B";
 
   /* 各专区的按钮挂点（工具条）与取景范围（内容区） */
   var ZONES = {
@@ -123,6 +123,19 @@
         if (!Array.isArray(list)) return false;
         if (list.indexOf("*") >= 0) return true;
         return list.indexOf(ST.key) >= 0;
+      })
+      .then(function (ok) {
+        if (!ok) return false;
+        /* 20261205B：导出选项级权限 —— 整页高清图属于「高清海报」，超管没给这个选项就挡住 */
+        return Promise.resolve().then(function () {
+          if (typeof SB.myExportOpts !== "function") return true;
+          return SB.myExportOpts();
+        }).then(function (r) {
+          if (!r || r.all) return true;
+          var z = (r.zones || {})[ST.key];
+          if (!Array.isArray(z)) return true;
+          return z.indexOf("*") >= 0 || z.indexOf("poster") >= 0;
+        });
       })
       .catch(function () { return false; });
   }
