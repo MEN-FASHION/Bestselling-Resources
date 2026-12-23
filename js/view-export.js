@@ -50,7 +50,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261205B";
+  var BUILD = "20261223A";
 
   var LABELS = {
     rank: "趋势上升榜",
@@ -889,6 +889,18 @@
     return uniq.length === 1 ? uniq[0] : uniq[0] + "—" + uniq[uniq.length - 1];
   }
 
+  /* 20261223A：当前这批图是不是「同一期」（单周 / 单月）。
+     单期导出不再把内容拆成好几张海报 —— 用户选的是一周/一个月，给一张完整长图即可。
+     多期（时间对比）仍按原规则分页，避免一张图过长。 */
+  function singlePeriodName(secs) {
+    var all = [];
+    (secs || []).forEach(function (s) {
+      (s.cards || []).forEach(function (c) { if (c.period) all.push(trim(c.period)); });
+    });
+    var uniq = dedupe(all);
+    return uniq.length === 1 ? uniq[0] : "";
+  }
+
   /* 一张图卡（网页里的最小单元）：图片 + 悬停搜同款 + 可选标题/标签 */
   /* 并排（compact）时，渠道对比那种「只有图、没有字」的列保持干净；
      但榜单/上新节奏的列，图上本来就压着「上升 12 位 / 趋势爆款」这类字，
@@ -1350,6 +1362,9 @@
     MAX_H: 5200     // 单张海报最大高度（设计像素），超出自动分页
   };
   var SCALE = 2;    // 2 → 输出宽 2480px
+  /* 20261223A：单期导出不分页后长图可能很高，超出浏览器画布上限会直接给空白，
+     所以按「最长边 / 总像素」自动降倍数（普通长度仍是 2 倍原样输出）。 */
+  var CANVAS_CAP = { maxDim: 30000, maxPixels: 80e6, minScale: 0.1 };
 
   /* 20261114T：「只出图」的专区，海报上所有文字位一律收掉——
      页头、分组标题、列头（期次/张数/副标题）、列底（已展示 N/总数）、
@@ -1376,7 +1391,8 @@
   }
 
   /* 排版：把各分组的卡片按行铺开，超过最大高度就换一张（续页带「（续）」） */
-  function layout(secs) {
+  function layout(secs, maxH) {
+    var capH = maxH || POSTER.MAX_H;
     var m = metrics();
     var sheets = [], cur = null, y = 0;
 
@@ -1392,7 +1408,7 @@
       var idx = 0, onSheetStart = false, shownBefore = false;
       while (idx < s.cards.length) {
         var headH = onSheetStart ? 0 : pSecH();
-        if (y + headH + m.rowH > POSTER.MAX_H && y > pH()) {
+        if (y + headH + m.rowH > capH && y > pH()) {
           open();                 // 换页，本组在下一页要重画标题
           onSheetStart = false;
           continue;
@@ -1435,7 +1451,8 @@
     return Math.max(2, Math.min(8, r));
   }
 
-  function layoutCols(secs) {
+  function layoutCols(secs, maxH) {
+    var capH = maxH || POSTER.MAX_H;
     var C = Math.max(1, secs.length);
     var colW = (POSTER.W - POSTER.M * 2 - (C - 1) * POSTER.GAP) / C;
     var top = pH() + pColHeadH();
@@ -1456,7 +1473,7 @@
       var any = false, left = false;
       for (var i = 0; i < C; i++) {
         var s = secs[i], g0 = geo[i];
-        var room = POSTER.MAX_H - POSTER.M - pColFootH() - top;
+        var room = capH - POSTER.M - pColFootH() - top;
         var maxRows = Math.max(1, Math.floor((room + COL_CGAP) / g0.rowH));
         var take = Math.min(Math.max(0, s.cards.length - idx[i]), maxRows * g0.R);
         var slice = take > 0 ? s.cards.slice(idx[i], idx[i] + take) : [];
@@ -1745,12 +1762,17 @@
     var m = metrics();
     var W = POSTER.W, H = sheet.h;
 
+    var sc = SCALE;
+    sc = Math.min(sc, CANVAS_CAP.maxDim / H, Math.sqrt(CANVAS_CAP.maxPixels / (W * H)));
+    if (!(sc > 0)) sc = CANVAS_CAP.minScale;
+    sc = Math.max(CANVAS_CAP.minScale, sc);
+
     var cv = document.createElement("canvas");
-    cv.width = Math.round(W * SCALE);
-    cv.height = Math.round(H * SCALE);
+    cv.width = Math.round(W * sc);
+    cv.height = Math.round(H * sc);
     var g = cv.getContext("2d");
     if (!g) return null;
-    g.scale(SCALE, SCALE);
+    g.scale(sc, sc);
 
     g.fillStyle = "#0e1116";
     g.fillRect(0, 0, W, H);
@@ -2211,8 +2233,9 @@
           (ctx.cat && ctx.cat !== "全部" ? "类目 " + ctx.cat + " · " : "") +
           (ctx.rng ? "期次 " + ctx.rng + " · " : "") +
           "导出于 " + ymdDash(now) + " " + hhmm(now);
-        /* 单独一周：按「一组一列」的纵向堆叠排版，标题就是这一周 */
-        var sheets = layout(gsecs);
+        /* 单独一周：按「一组一列」的纵向堆叠排版，标题就是这一周。
+           20261223A：这一组本身就是单期，不再拆成多张。 */
+        var sheets = layout(gsecs, 1e7);
         function step(i) {
           if (i >= sheets.length) return Promise.resolve();
           var sh = sheets[i];
@@ -2275,7 +2298,9 @@
         (ctx.rng ? "期次 " + ctx.rng + " · " : "") +
         "导出于 " + ymdDash(now) + " " + hhmm(now);
 
-      var sheets = isBoard() ? layoutCols(secs) : layout(secs);
+      /* 20261223A：选了单周 / 单月就只出一张完整长图，不再拆成好几张 */
+      var capH = singlePeriodName(secs) ? 1e7 : POSTER.MAX_H;
+      var sheets = isBoard() ? layoutCols(secs, capH) : layout(secs, capH);
       var names = [];
 
       function step(i) {

@@ -650,11 +650,11 @@ console.log("六、成品② 高清海报");
   ok(/海报已生成 1 张/.test(S.page.toast.textContent), "提示应说明海报已生成");
 }
 
-/* 内容多时自动分页，而不是糊成一张超长图 */
+/* 多期（时间对比）内容多时仍自动分页，而不是糊成一张超长图 */
 {
   const many = [];
   for (let i = 0; i < 90; i++) {
-    many.push({ url: "http://img/p" + i + ".jpg", title: "款 " + i, cat: "衬衫", period: "第43周" });
+    many.push({ url: "http://img/p" + i + ".jpg", title: "款 " + i, cat: "衬衫", period: "第" + (43 + (i % 3)) + "周" });
   }
   const S = boot({ sb: { myExportZones: () => Promise.resolve(["*"]) },
     activeCat: "衬衫",
@@ -663,10 +663,31 @@ console.log("六、成品② 高清海报");
   await S.VX.boot("rank");
   const res = await S.VX.runPoster();
   await sleep(200);
-  ok(res.sheets > 1, "90 张图应自动分页成多张海报（实际 " + res.sheets + " 张）");
+  ok(res.sheets > 1, "多期 90 张图应自动分页成多张海报（实际 " + res.sheets + " 张）");
   ok(S.downloads.length === res.sheets, "每张海报各下载一次（实际 " + S.downloads.length + "）");
   ok(/_海报_1\.jpg$/.test(S.downloads[0].name || ""), "分页时文件名带序号，实际：" + S.downloads[0].name);
   S.canvases.forEach((c) => ok(c.h <= 5200 * 2 + 200, "单张海报高度不应超过上限（实际 " + c.h + "）"));
+}
+
+/* 20261223A：单周 / 单月（同一期）内容再多也只出一张完整长图，不再拆成好几张 */
+{
+  const many = [];
+  for (let i = 0; i < 90; i++) {
+    many.push({ url: "http://img/q" + i + ".jpg", title: "款 " + i, cat: "衬衫", period: "第43周" });
+  }
+  const S = boot({ sb: { myExportZones: () => Promise.resolve(["*"]) },
+    activeCat: "衬衫",
+    pools: [{ name: "衬衫", meta: "第43周", cards: many }],
+    okUrls: many.map((c) => c.url) });
+  await S.VX.boot("rank");
+  const res = await S.VX.runPoster();
+  await sleep(200);
+  ok(res.sheets === 1, "单周 90 张图只出一张海报（实际 " + res.sheets + " 张）");
+  ok(S.downloads.length === 1, "只下载一次（实际 " + S.downloads.length + "）");
+  ok(!/_海报_1\.jpg$/.test(S.downloads[0].name || ""), "不分页时文件名不带序号，实际：" + S.downloads[0].name);
+  const c0 = S.canvases[0] || {};
+  ok(c0.h > 5200 * 2, "单张长图应包含全部内容（高度 " + c0.h + "）");
+  ok(c0.h <= 30000 + 10, "单张长图高度不应超过画布上限（实际 " + c0.h + "）");
 }
 
 /* 排版函数：分组标题不会与整行脱节 */
