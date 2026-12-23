@@ -669,7 +669,7 @@ console.log("六、成品② 高清海报");
   S.canvases.forEach((c) => ok(c.h <= 5200 * 2 + 200, "单张海报高度不应超过上限（实际 " + c.h + "）"));
 }
 
-/* 20261223A：单周 / 单月（同一期）内容再多也只出一张完整长图，不再拆成好几张 */
+/* 20261223C：单周 / 单月（同一期）内容再多也只出一张完整长图，不再拆成好几张 */
 {
   const many = [];
   for (let i = 0; i < 90; i++) {
@@ -723,7 +723,8 @@ console.log("六、成品② 高清海报");
 console.log("六·补 海报版式几何");
 {
   const cards = [];
-  for (let i = 0; i < 6; i++) cards.push({ url: "http://img/g" + i + ".jpg", title: "款 " + i + " 的长标题文字用于折行", cat: "衬衫", period: "第43周", tags: "上升 3 位" });
+  /* 多期数据：验证堆叠版式（layout）的 4 列网格几何；单期走「按页面同构」的列版式 */
+  for (let i = 0; i < 6; i++) cards.push({ url: "http://img/g" + i + ".jpg", title: "款 " + i + " 的长标题文字用于折行", cat: "衬衫", period: "第" + (43 + (i % 2)) + "周", tags: "上升 3 位" });
   const S = boot({ sb: { myExportZones: () => Promise.resolve(["*"]) }, record: true,
     activeCat: "衬衫",
     pools: [{ name: "衬衫", meta: "第43周", cards }],
@@ -768,6 +769,39 @@ console.log("六·补 海报版式几何");
 
   ok(res.sheets === 1, "6 张应排在一张海报里");
   ok(S.canvases[0].w === 2480, "输出宽 2480px");
+  ok(!texts.some((o) => /长标题文字/.test(o.s || "")), "20261223C：商品标题不在海报上出现");
+  ok(texts.some((o) => /上升 3 位/.test(o.s || "")), "标签仍然保留");
+}
+
+/* 20261223C：单周 / 单月（单期）海报按屏幕网页原样排版：同一列里按页面的每行张数（--rk-r）铺，
+   不再固定 4 列竖着排；且不画导出才加的页头大标题 */
+console.log("六·补三 单期海报：按页面每行张数铺 + 不画页头标题");
+{
+  const cards = [];
+  for (let i = 0; i < 24; i++) cards.push({ url: "http://img/s" + i + ".jpg", title: "款 " + i, cat: "衬衫", period: "第43周" });
+  const S = boot({ sb: { myExportZones: () => Promise.resolve(["*"]) }, record: true,
+    activeCat: "衬衫",
+    pools: [{ name: "衬衫", meta: "第43周", cols: 6, cards }],
+    okUrls: cards.map((c) => c.url) });
+  await S.VX.boot("rank");
+  const res = await S.VX.runPoster();
+  await sleep(120);
+  ok(res.sheets === 1, "单期只出一张（实际 " + res.sheets + "）");
+  ok(S.ops.some((o) => o.t === "text" && /衬衫/.test(o.s || "")), "页头 / 列头文字仍然保留");
+  const W = 1240, M = 44, CGAP = 6, R = 6;
+  const cw = (W - M * 2 - (R - 1) * CGAP) / R;
+  const ih = Math.round(cw * 4 / 3);
+  const imgs = S.ops.filter((o) => o.t === "img");
+  ok(imgs.length === 24, "24 张图各画一次（实际 " + imgs.length + "）");
+  let bad = 0;
+  imgs.forEach((o) => {
+    if (Math.abs(o.w - cw) > 1 || Math.abs(o.h - ih) > 1) bad++;
+  });
+  ok(bad === 0, "每格大小按页面 6 列铺开（期望 " + cw.toFixed(1) + "×" + ih + "），不符 " + bad + " 张");
+  const firstRow = imgs.slice(0, R).map((o) => Math.round(o.y));
+  ok(firstRow.every((y) => y === firstRow[0]), "前 6 张排在同一行（页面 6 列一行）");
+  const texts = S.ops.filter((o) => o.t === "text").map((o) => o.s);
+  ok(!texts.some((t) => /款 \d/.test(t)), "不画商品标题文字");
 }
 
 /* 渠道对比海报：几列并排、列内纵排、超长按列续到下一张 */

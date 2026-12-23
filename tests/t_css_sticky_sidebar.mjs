@@ -1,4 +1,4 @@
-/* 20261223A · 后台左侧菜单栏吸顶（滚动时不动）
+/* 20261223C · 后台左侧菜单栏吸顶（滚动时不动）
  *
  * 事故背景：.admin-side 在文件前部写了 position: sticky; top: 70px，
  * 但后面一条 `.sidebar, .admin-side { ... position: relative; ... }` 把它覆盖回 relative，
