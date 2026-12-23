@@ -50,7 +50,7 @@
 (function () {
   "use strict";
 
-  var BUILD = "20261223E";
+  var BUILD = "20261223F";
 
   var LABELS = {
     rank: "趋势上升榜",
@@ -434,7 +434,7 @@
       if (m) v = m[1];
     }
     var n = parseInt(v, 10);
-    if (n >= 1 && n <= 40) return n;   /* 20261223E：与页面 POOL_R_MAX 一致，单列宽屏时每行十几张也要照抄 */
+    if (n >= 1 && n <= 40) return n;   /* 20261223F：与页面 POOL_R_MAX 一致，单列宽屏时每行十几张也要照抄 */
     /* 没有内联 --rk-r 时退回样式表里的档位（.sz-s=5 / .sz-l=3，默认 4），
        免得海报把一列 5 张的页面画成一列 4 张。 */
     var cls = (g.className || "") + " " + ((g.getAttribute && g.getAttribute("class")) || "");
@@ -889,7 +889,7 @@
     return uniq.length === 1 ? uniq[0] : uniq[0] + "—" + uniq[uniq.length - 1];
   }
 
-  /* 20261223E：当前这批图是不是「同一期」（单周 / 单月）。
+  /* 20261223F：当前这批图是不是「同一期」（单周 / 单月）。
      单期导出不再把内容拆成好几张海报 —— 用户选的是一周/一个月，给一张完整长图即可。
      多期（时间对比）仍按原规则分页，避免一张图过长。 */
   function singlePeriodName(secs) {
@@ -908,7 +908,7 @@
   function cardFigure(c, s, compact) {
     var src = c.data || c.url;
     var tip = [c.title, c.cat, c.period].filter(Boolean).join(" · ");
-    /* 20261223E：商品标题屏幕上不显示，导出的图卡也不带标题，只留标签 */
+    /* 20261223F：商品标题屏幕上不显示，导出的图卡也不带标题，只留标签 */
     var cap = state.textless ? "" :
       (c.tags && c.tags.length ? '<span class="g">' + c.tags.map(function (x) {
         return "<span>" + esc(x) + "</span>";
@@ -1358,11 +1358,11 @@
     COLS: 4,        // 每行几张
     HEAD_H: 146,    // 页头高
     SEC_H: 56,      // 分组标题高
-    CAP_H: 38,      // 图片下方文字区高（20261223E：只放标签，商品标题不再画）
+    CAP_H: 38,      // 图片下方文字区高（20261223F：只放标签，商品标题不再画）
     MAX_H: 5200     // 单张海报最大高度（设计像素），超出自动分页
   };
   var SCALE = 2;    // 2 → 输出宽 2480px
-  /* 20261223E：单期导出不分页后长图可能很高，超出浏览器画布上限会直接给空白，
+  /* 20261223F：单期导出不分页后长图可能很高，超出浏览器画布上限会直接给空白，
      所以按「最长边 / 总像素」自动降倍数（普通长度仍是 2 倍原样输出）。 */
   var CANVAS_CAP = { maxDim: 30000, maxPixels: 80e6, minScale: 0.1 };
 
@@ -1448,7 +1448,7 @@
   function colGridR(s) {
     var r = parseInt(s && s.cols, 10);
     if (!(r >= 1)) r = 4;
-    /* 20261223E：页面单列时每行可到十几张，导出照抄页面的 --rk-r，不再截到 8 */
+    /* 20261223F：页面单列时每行可到十几张，导出照抄页面的 --rk-r，不再截到 8 */
     return Math.max(1, Math.min(40, r));
   }
 
@@ -1677,7 +1677,7 @@
   /* 图上角标：取卡片第一个标签（「上升 12 位」「新上榜」「美国」），画在图内左下 */
   function drawCardOverTag(g, c, x, y, cardW, imgH) {
     if (state.textless) return;                 /* 只出图：图上角标也不画 */
-    /* 20261223E：商品标题页面上不显示，导出也不画（角标只用标签） */
+    /* 20261223F：商品标题页面上不显示，导出也不画（角标只用标签） */
     var t = (c && c.tags && c.tags[0]) || "";
     t = String(t).trim();
     if (!t) return;
@@ -1730,7 +1730,7 @@
       drawCardOverTag(g, c, x, y, cardW, imgH);
       return;
     }
-    /* 20261223E：商品标题（图下那两行字）屏幕上并不显示，导出不再画它，只保留标签 */
+    /* 20261223F：商品标题（图下那两行字）屏幕上并不显示，导出不再画它，只保留标签 */
     var tx = x + 12, tw = cardW - 24;
 
     /* 标签：最多两个，宽度不够就停 */
@@ -2229,7 +2229,7 @@
           (ctx.cat && ctx.cat !== "全部" ? "类目 " + ctx.cat + " · " : "") +
           (ctx.rng ? "期次 " + ctx.rng + " · " : "") +
           "导出于 " + ymdDash(now) + " " + hhmm(now);
-        /* 20261223E：每周单独导出同样按页面原样排版（列宽 / 每行张数照抄页面），
+        /* 20261223F：每周单独导出同样按页面原样排版（列宽 / 每行张数照抄页面），
            单期不再拆成多张，也不要页头大标题。 */
         var sheets = layoutCols(gsecs, 1e7);
         function step(i) {
@@ -2294,8 +2294,8 @@
         (ctx.rng ? "期次 " + ctx.rng + " · " : "") +
         "导出于 " + ymdDash(now) + " " + hhmm(now);
 
-      /* 20261223E：选了单周 / 单月就只出一张完整长图，不再拆成好几张。
-         20261223E：单期按「屏幕网页怎么显示就怎么导出」—— 用页面上的多列并排 +
+      /* 20261223F：选了单周 / 单月就只出一张完整长图，不再拆成好几张。
+         20261223F：单期按「屏幕网页怎么显示就怎么导出」—— 用页面上的多列并排 +
          每行张数（--rk-r）重排，不再是 4 列竖着排成一条；页头大标题也不画。 */
       var onePeriod = !!singlePeriodName(secs);
       var capH = onePeriod ? 1e7 : POSTER.MAX_H;

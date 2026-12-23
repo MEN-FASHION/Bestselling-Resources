@@ -5124,7 +5124,7 @@ async removeTrendRecord(id) {
     /* 上一次 listRankItems 是否因上限被截断（导出 / 核对时用来说清"数据不全"） */
     rankItemsTruncated() { return !!this._rankTruncated; },
 
-    /* 20261223E：同款 / 相似款「跨期记录」。
+    /* 20261223F：同款 / 相似款「跨期记录」。
        前台灯箱左侧要展示：这一款在其它周次 / 月份 / 营销节点里有没有出现过。
        · image_url 完全相同 → 同款；title 相同（非空）→ 相似款
        · 只在同一数据域（source）与同一尺码口径（sizeType）里查，不跨专区混算
@@ -5175,30 +5175,41 @@ async removeTrendRecord(id) {
       if (url) push(await ask("image_url", url));
       if (title && title.length >= 4) push(await ask("title", title));
 
-      /* 20261223E：同叶子类目下的候选池 —— 「相似款」要放宽阈值（同款不同色、
+      /* 20261223F：同叶子类目下的候选池 —— 「相似款」要放宽阈值（同款不同色、
          同风格不同图）只能靠同品类里横向比标题，所以把同类目最近的条目也取回来，
          具体像不像由前端打分（title 词元重合度），这里不做判断。 */
       if (cat) {
-        const catCols = cols;
-        const runCat = async () => {
-          const tries = [[true, true], [true, false], [false, false]];
-          for (let i = 0; i < tries.length; i++) {
-            const useSrc = tries[i][0], useSz = tries[i][1];
-            if (useSrc && !(srcWant && srcOk)) continue;
-            if (useSz && !(szWant && szOk)) continue;
-            try {
-              let q = client.from(table).select(catCols).eq("leaf_category", cat);
-              if (useSrc && srcOk) q = this._srcCond(q, srcWant);
-              if (useSz && szOk) {
-                q = szWant === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
+        /* 分页取（服务端单次最多 1000 行），最多 4000 条，按最新 id 往回走。
+           老库可能把类目名写在 category 而不是 leaf_category —— 两种列都试，
+           拿不到就退成「只按类目内的最近条目」而不是直接不给候选。 */
+        const catPool = async (colName, val, cap) => {
+          const rows = [];
+          for (let from = 0; from < cap; from += 1000) {
+            const batch = await (async () => {
+              const tries = [[true, true], [true, false], [false, false]];
+              for (let i = 0; i < tries.length; i++) {
+                const useSrc = tries[i][0], useSz = tries[i][1];
+                if (useSrc && !(srcWant && srcOk)) continue;
+                if (useSz && !(szWant && szOk)) continue;
+                try {
+                  let q = client.from(table).select(cols).eq(colName, val);
+                  if (useSrc && srcOk) q = this._srcCond(q, srcWant);
+                  if (useSz && szOk) {
+                    q = szWant === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
+                  }
+                  const { data, error } = await q.order("id", { ascending: false }).range(from, from + 999);
+                  if (!error) return data || [];
+                } catch (e) { /* 试下一档 */ }
               }
-              const { data, error } = await q.order("id", { ascending: false }).limit(1200);
-              if (!error) return data || [];
-            } catch (e) { /* 试下一档 */ }
+              return null;
+            })();
+            if (!batch || !batch.length) break;
+            push(batch);
+            if (batch.length < 1000) break;
           }
-          return [];
         };
-        push(await runCat());
+        await catPool("leaf_category", cat, 4000);
+        if (out.length < 200) await catPool("category", cat, 1200);
       }
       return out;
     },

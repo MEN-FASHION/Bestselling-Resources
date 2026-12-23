@@ -2430,7 +2430,7 @@ html.rk-lb-open, html.rk-lb-open body { overflow: hidden; }
 .rk-lb-side::-webkit-scrollbar { width: 6px; }
 .rk-lb-side::-webkit-scrollbar-thumb { background: rgba(166,141,109,.4); border-radius: 99px; }
 
-/* 20261223E：灯箱最左侧「同款 / 相似款跨期记录」栏（分两列：同款 | 相似款） */
+/* 20261223F：灯箱最左侧「同款 / 相似款跨期记录」栏（分两列：同款 | 相似款） */
 .rk-lb-hist {
   width: 300px; flex: 0 0 300px;
   padding: 18px 12px 14px;

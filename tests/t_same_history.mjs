@@ -28,9 +28,10 @@ console.log("一、接入与口径（静态）");
   ok(/\.rk-hist-cols\b/.test(css) && /grid-template-columns:\s*1fr 1fr/.test(css), "面板应是并排两列（同款 | 相似款）");
   ok(/data-kind="sim"/.test(css), "相似款列应有独立配色");
   const sh = fs.readFileSync("js/same-history.js", "utf8");
-  ok(/SAME_LINE\s*=\s*0\.8/.test(sh), "同款阈值没落到代码里");
-  ok(/SIM_LINE\s*=\s*0\.42/.test(sh), "相似款阈值没落到代码里（要比同款松）");
-  ok(/COLOR_WORDS/.test(sh) && /BG_WORDS/.test(sh), "缺颜色词 / 背景词表");
+  ok(/SAME_LINE\s*=\s*0\.72/.test(sh), "同款阈值没落到代码里");
+  ok(/SIM_LINE\s*=\s*0\.40/.test(sh), "相似款阈值没落到代码里（要比同款松）");
+  ok(/color:/.test(sh) && /bg:/.test(sh), "缺颜色词 / 背景词表");
+  ok(/buildIdf/.test(sh), "打分应带词频权重（常见词不该把无关款撞成相似）");
 }
 
 /* ---------- 跑一遍渲染 ---------- */
@@ -163,6 +164,22 @@ const ROWS = [
   ok(typeof click === "function", "期次卡片应可点击");
   click({ target: { closest: () => ({ getAttribute: () => "https://img/white.jpg" }) } });
   ok(picked === "https://img/white.jpg", "点某期应跳到那一期的图");
+}
+
+/* 真实长标题（TEMU 风格）召回：颜色不同 / 词序不同 / 多写了无关词都应进同款或相似款 */
+{
+  const CUR = "Men's Winter Wool Blend Coat, Lapel Collar, Long Sleeve, Warm Thick Outerwear, Black";
+  const realRows = [
+    { id: 101, image_url: "https://img/khaki.jpg", title: "Men Winter Thicken Wool Coat Lapel Collar Long Sleeve Casual Outerwear Warm Jacket, Khaki", site: "us", period_label: "W49", leaf_category: "男士大衣" },
+    { id: 102, image_url: "https://img/jacket.jpg", title: "Men Wool Coat Lapel Collar Long Sleeve Winter Warm Thick Jacket Outerwear Solid Color", site: "us", period_label: "W47", leaf_category: "男士大衣" },
+    { id: 103, image_url: "https://img/tshirt.jpg", title: "Men Casual Long Sleeve T Shirt Cotton Crew Neck Summer Loose Top", site: "us", period_label: "W45", leaf_category: "男士大衣" },
+  ];
+  const { res, host } = await run(realRows, { title: CUR });
+  const all = res.same.map((g) => g.label).concat(res.similar.map((g) => g.label));
+  ok(res.same.length + res.similar.length >= 2, "真实长标题：两款相似款应能识别出来（阈值太严会全空）");
+  ok(all.indexOf("W49") >= 0 || all.indexOf("W47") >= 0, "颜色不同 / 词序不同的同款应命中");
+  ok(all.indexOf("W45") === -1, "同品类但明显不同款（T恤）不能算相似");
+  ok(/rk-hist-cols/.test(host.innerHTML), "两列都要渲染");
 }
 
 console.log("\n通过 " + pass + " / 失败 " + fail);

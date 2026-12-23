@@ -1,40 +1,37 @@
-/* 20261223E · 同款 / 相似款「跨期记录」面板（灯箱最左侧，分两列）
+/* 20261223F · 同款 / 相似款「跨期记录」面板（灯箱最左侧，分两列）
    ────────────────────────────────────────────────────────────
-   两个专区口径一致（趋势上升榜 / 上新节奏 / 营销节点榜共用这份）：
-   · 同款列：同一款商品，同色或不同色都算同款
-             —— 图片地址（归一后）相同，或标题去掉颜色 / 尺码 / 包装 / 背景词后是同一款
-   · 相似款列：整体款式、材质相近就行，不管背景、不管颜色
-             —— 同叶子类目下标题核心词重合度达到「像」的阈值（低于同款线）
-   判定都靠这四项：图片地址、标题词元、叶子类目、期次。
+   · 同款列：同一款商品，同色 / 不同色都算 —— 图片地址（归一后）相同，或标题的「款式词」几乎重合
+   · 相似款列：同一叶子类目里款式、材质词重合到阈值（不管颜色、不管背景、不管词序）
+   打分用「加权重合度」：同品类里越常见的词（men / casual / long 这种）权重越低，
+   越少见的词（hooded / sherpa / corduroy 这种）权重越高 —— 只靠常见词撞上不会被算成相似。
    ──────────────────────────────────────────────────────────── */
 (function () {
   "use strict";
   if (window.SameHistory) return;
 
-  /* 同款 / 相似款的两道阈值：>= 同款线＝同款；>= 相似线 且 < 同款线＝相似款 */
-  var SAME_LINE = 0.80;
-  var SIM_LINE = 0.42;
+  /* 两道线：加权重合度 >= SAME_LINE 归「同款」；>= SIM_LINE 且 < SAME_LINE 归「相似款」 */
+  var SAME_LINE = 0.72;
+  var SIM_LINE = 0.40;
 
-  /* 比「同款」时忽略的词：颜色、尺码、数量包装（同款不同色就靠去掉它们才认得出来） */
-  var COLOR_WORDS = ("black white red blue green grey gray brown beige khaki pink purple yellow orange navy "
-    + "cream ivory coffee apricot wine rose burgundy tan camel olive teal mint lavender maroon khaki "
-    + "dark light deep pale bright royal army multicolor colorful multi color "
-    + "黑 白 红 蓝 绿 灰 棕 米 卡其 粉 紫 黄 橙 藏青 酒红 杏 咖 浅 深 拼色 彩色").split(/\s+/);
-  var SIZE_WORDS = ("size s m l xl xxl xxxl xs xxs 2xl 3xl 4xl 5xl plus petite regular tall "
-    + "small medium large extra oversized slim loose "
-    + "码 大码 中码 小码 加大 宽松 修身 加肥").split(/\s+/);
-  var PACK_WORDS = ("pack pcs piece pieces set lot new 2024 2025 2026 1 2 3 4 5 6 8 10 12 20 "
-    + "件 套 装 新 款").split(/\s+/);
-  /* 背景 / 拍摄相关的词两边都不参与比较（用户要求：不用管背景） */
-  var BG_WORDS = ("background bg model models wear wearing studio shot photo photos picture pictures image images "
-    + "white plain simple isolated display show showing high quality hd hq "
-    + "背景 模特 拍摄 实拍 白底 平铺 展示 图").split(/\s+/);
+  var WORDS = {
+    color: "black white red blue green grey gray brown beige khaki pink purple yellow orange navy " +
+      "cream ivory coffee apricot wine rose burgundy tan camel olive teal mint lavender maroon " +
+      "dark light deep pale bright royal army multicolor colorful color multi " +
+      "黑 白 红 蓝 绿 灰 棕 米 卡其 粉 紫 黄 橙 藏青 酒红 杏 咖 浅 深 拼色 彩色 色",
+    size: "size s m l xl xxl xxxl xs xxs 2xl 3xl 4xl 5xl plus petite tall small medium large oversized slim loose " +
+      "码 大码 中码 小码 加大 宽松 修身 加肥",
+    pack: "pack pcs piece pieces set lot new sale hot fashion style trending popular wholesale " +
+      "件 套 装 新 款",
+    who: "men mens man menswear women womens woman womems ladies lady unisex adult kid kids boy boys girl girls " +
+      "男 女 男士 女士 男装 女装 儿童 情侣",
+    bg: "background bg model models wear wearing studio shot photo photos picture pictures image images " +
+      "white plain simple isolated display show showing high quality hd hq " +
+      "背景 模特 拍摄 实拍 白底 平铺 展示 图"
+  };
+  function setOf(s) { var o = {}; String(s).split(/\s+/).forEach(function (w) { if (w) o[w] = 1; }); return o; }
+  var COLOR = setOf(WORDS.color), SIZE = setOf(WORDS.size), PACK = setOf(WORDS.pack);
+  var WHO = setOf(WORDS.who), BG = setOf(WORDS.bg);
 
-  var STOP_SAME = toSet(COLOR_WORDS.concat(SIZE_WORDS, PACK_WORDS, BG_WORDS));
-  var STOP_SIM = toSet(BG_WORDS.concat(PACK_WORDS));
-  var COLOR_SET = toSet(COLOR_WORDS);
-
-  function toSet(arr) { var o = {}; arr.forEach(function (w) { o[w] = 1; }); return o; }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -52,46 +49,70 @@
     return t.toLowerCase();
   }
 
-  /* 标题 → 词元数组（英文按词、中文按 2 字滑窗太碎，这里中文整体保留成一个词元） */
-  function tokens(t) {
+  /* 标题 → 词元（英文按词，去掉标点/数字/单字母；中文整词保留，再用 2 字切分补召回） */
+  function rawTokens(t) {
     var s = String(t == null ? "" : t).toLowerCase()
+      .replace(/['’]/g, "")
       .replace(/[^a-z0-9\u4e00-\u9fa5]+/g, " ")
       .replace(/\s+/g, " ").trim();
-    if (!s) return [];
-    var parts = s.split(" ");
     var out = [];
-    parts.forEach(function (p) {
+    if (!s) return out;
+    s.split(" ").forEach(function (p) {
       if (!p) return;
-      if (/^[0-9]+$/.test(p)) return;                  /* 纯数字当尺寸 / 包装，直接丢 */
-      if (/^[a-z]$/.test(p)) return;                   /* 单字母＝尺码 */
-      out.push(p);
+      if (/^[0-9]+$/.test(p)) return;
+      if (/^[a-z]$/.test(p)) return;
+      if (/[a-z]/.test(p)) {
+        out.push(stem(p));
+      } else if (p.length >= 2) {
+        out.push(p);
+        for (var i = 0; i + 2 <= p.length; i++) out.push(p.slice(i, i + 2));  /* 中文 2 字滑窗 */
+      }
     });
     return out;
   }
-  function core(t, stop) {
-    var o = {}, arr = [];
-    tokens(t).forEach(function (w) {
-      if (stop[w]) return;
-      if (!o[w]) { o[w] = 1; arr.push(w); }
+  function stem(w) {
+    if (w.length > 4 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1);
+    return w;
+  }
+
+  /* 款式词：去掉颜色 / 尺码 / 包装营销 / 人群 / 背景词 —— 只留款式与材质本体 */
+  function styleTokens(t) {
+    var seen = {}, arr = [];
+    rawTokens(t).forEach(function (w) {
+      if (COLOR[w] || SIZE[w] || PACK[w] || WHO[w] || BG[w]) return;
+      if (!seen[w]) { seen[w] = 1; arr.push(w); }
     });
     return arr;
   }
-  /* 带权重的重合度：重合词 / 并集；完全一样给 1 */
-  function jaccard(a, b) {
-    if (!a.length || !b.length) return 0;
-    var sa = {}, sb = {}, i, inter = 0;
-    for (i = 0; i < a.length; i++) sa[a[i]] = 1;
-    for (i = 0; i < b.length; i++) sb[b[i]] = 1;
-    for (var k in sa) if (sb[k]) inter++;
-    var union = 0;
-    for (k in sa) union++;
-    for (k in sb) if (!sa[k]) union++;
-    return union ? inter / union : 0;
-  }
   function colorTokens(t) {
-    var o = {}, arr = [];
-    tokens(t).forEach(function (w) { if (COLOR_SET[w] && !o[w]) { o[w] = 1; arr.push(w); } });
+    var seen = {}, arr = [];
+    rawTokens(t).forEach(function (w) { if (COLOR[w] && !seen[w]) { seen[w] = 1; arr.push(w); } });
     return arr;
+  }
+  function toWeighted(tokens, idf) {
+    var o = {}, arr = [];
+    tokens.forEach(function (w) {
+      if (o[w] != null) return;
+      o[w] = idf[w] != null ? idf[w] : 1;
+      arr.push(w);
+    });
+    return o;
+  }
+  /* 加权重合度：重合一侧权重和 / 较小一侧权重和（长标题多写几个词不惩罚） */
+  function score(a, b) {
+    var i, shared = 0, minSum = Infinity;
+    var sa = 0, sb = 0;
+    for (i in a) sa += a[i];
+    for (i in b) sb += b[i];
+    if (!sa || !sb) return 0;
+    for (i in a) if (b[i] != null) shared += Math.min(a[i], b[i]);
+    minSum = Math.min(sa, sb);
+    return minSum ? shared / minSum : 0;
+  }
+  function sameColor(a, b) {
+    if (!a.length || !b.length) return true;
+    for (var i = 0; i < a.length; i++) if (b.indexOf(a[i]) >= 0) return true;
+    return false;
   }
   function siteZh(s) {
     var m = { us: "美国", uk: "英国", de: "德国", fr: "法国", it: "意大利", es: "西班牙",
@@ -100,23 +121,18 @@
     return m[String(s || "").toLowerCase()] || String(s || "");
   }
 
-  /* 判定一条历史记录与当前款的关系：{ kind: "same" | "sim", pct } */
-  function judge(cur, row) {
-    var curImg = cur.imgKey, rowImg = imgKey(row.image_url);
-    if (curImg && rowImg && curImg === rowImg) {
-      return { kind: "same", pct: 1, colorTag: "同色" };
-    }
-    var j = jaccard(cur.core, row.core);
-    if (j >= SAME_LINE) {
-      return { kind: "same", pct: j, colorTag: sameColor(cur.color, row.color) ? "同色" : "异色" };
-    }
-    if (j >= SIM_LINE) return { kind: "sim", pct: j, colorTag: "" };
-    return null;
-  }
-  function sameColor(a, b) {
-    if (!a.length || !b.length) return true;          /* 两边都没写颜色，按同色看 */
-    for (var i = 0; i < a.length; i++) if (b.indexOf(a[i]) >= 0) return true;
-    return false;
+  /* 候选池里每个词的「稀有度」权重：越常见权重越低 */
+  function buildIdf(rows, curTokens) {
+    var N = rows.length + 1, df = {};
+    function bump(toks) { toSet(toks).forEach(function (w) { df[w] = (df[w] || 0) + 1; }); }
+    function toSet(toks) { var s = {}; toks.forEach(function (w) { s[w] = 1; }); var a = []; for (var k in s) a.push(k); return a; }
+    bump(curTokens);
+    rows.forEach(function (r) { bump(r.styleTokens || styleTokens(r.title)); });
+    var idf = {};
+    Object.keys(df).forEach(function (w) {
+      idf[w] = Math.log(1 + N / (1 + df[w]));
+    });
+    return idf;
   }
 
   function shell(host, inner) {
@@ -130,14 +146,11 @@
     if (!host) return { same: [], similar: [] };
     var o = opts || {};
     var api = (o.table === "event_items" && window.SBX_EV) ? window.SBX_EV : window.SB;
-    var cur = {
-      imgKey: imgKey(o.url),
-      title: String(o.title == null ? "" : o.title),
-      category: String(o.category == null ? "" : o.category).trim(),
-    };
-    cur.core = core(cur.title, STOP_SAME);
-    cur.color = colorTokens(cur.title);
-    cur.coreSim = core(cur.title, STOP_SIM);
+    var curTitle = String(o.title == null ? "" : o.title);
+    var curCategory = String(o.category == null ? "" : o.category).trim();
+    var curImg = imgKey(o.url);
+    var curStyle = styleTokens(curTitle);
+    var curColor = colorTokens(curTitle);
 
     shell(host, '<div class="rk-hist-empty">正在查其它期次…</div>');
     if (!api || typeof api.listRankItemHistory !== "function") {
@@ -151,30 +164,35 @@
         table: o.table || "rank_items",
         imageUrl: o.url || "",
         title: o.title || "",
-        category: cur.category,
+        category: curCategory,
         source: o.source || "",
         sizeType: o.sizeType || ""
       });
     } catch (e) { rows = []; }
+    rows = (rows || []).filter(Boolean);
+    rows.forEach(function (r) { r.styleTokens = styleTokens(r.title); });
+
+    var idf = buildIdf(rows, curStyle);
+    var curW = toWeighted(curStyle, idf);
 
     /* 每条候选定成同款 / 相似款，分别按期次归并（一期一行） */
     var buckets = { same: {}, sim: {} }, orders = { same: [], sim: [] };
-    (rows || []).forEach(function (r) {
-      if (!r) return;
-      var rowCore = core(r.title, STOP_SAME);
-      var rowCoreSim = core(r.title, STOP_SIM);
+    rows.forEach(function (r) {
+      var rowW = toWeighted(r.styleTokens, idf);
       var rowColor = colorTokens(r.title);
       /* 同叶子类目才允许「看标题像」；不同类目 / 类目缺失时只认图片完全相同 */
-      var sameCat = !cur.category || !r.leaf_category || cur.category === r.leaf_category;
+      var sameCat = !curCategory || !r.leaf_category || curCategory === r.leaf_category;
       var kind = "", pct = 0, colorTag = "";
-      if (cur.imgKey && imgKey(r.image_url) === cur.imgKey) {
+      if (curImg && imgKey(r.image_url) === curImg) {
         kind = "same"; pct = 1; colorTag = "同色";
-      } else if (sameCat && jaccard(cur.core, rowCore) >= SAME_LINE) {
-        kind = "same"; pct = jaccard(cur.core, rowCore);
-        colorTag = sameColor(cur.color, rowColor) ? "同色" : "异色";
       } else if (sameCat) {
-        var js = jaccard(cur.coreSim, rowCoreSim);
-        if (js >= SIM_LINE) { kind = "sim"; pct = js; }
+        var sc = score(curW, rowW);
+        if (sc >= SAME_LINE) {
+          kind = "same"; pct = sc;
+          colorTag = sameColor(curColor, rowColor) ? "同色" : "异色";
+        } else if (sc >= SIM_LINE) {
+          kind = "sim"; pct = sc;
+        }
       }
       if (!kind) return;
 
@@ -202,9 +220,6 @@
     if (!same.length && !sim.length) {
       shell(host, '<div class="rk-hist-empty">其它期次里没有找到同款 / 相似款</div>');
       return { same: same, similar: sim };
-    }
-    if (!sim.length) {
-      /* 相似款一列空着也留着，用户一眼能看出「这列没有」而不是以为少了功能 */
     }
 
     function cardHtml(g, idx) {
@@ -251,5 +266,9 @@
     return { same: same, similar: sim };
   }
 
-  window.SameHistory = { mount: mount, imgKey: imgKey, judge: judge, _limits: { SAME_LINE: SAME_LINE, SIM_LINE: SIM_LINE } };
+  window.SameHistory = {
+    mount: mount, imgKey: imgKey,
+    _limits: { SAME_LINE: SAME_LINE, SIM_LINE: SIM_LINE },
+    _score: score, _styleTokens: styleTokens
+  };
 })();
