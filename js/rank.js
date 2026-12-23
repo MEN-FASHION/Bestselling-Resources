@@ -79,7 +79,7 @@
   /* 20261129R：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些期次 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过期次时记下来，工具条上说明
-  var BUILD = "20261223C";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261223D";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -4924,9 +4924,22 @@
     return bits;
   }
 
+  /* 20261223D：灯箱里「这一款」的取数——优先按地址精确命中，
+     点跨期记录跳回来时地址可能带后缀，再按 imgKey 归一兜一次底。 */
+  function itemOfUrl(url) {
+    var it = ITEMS_BY_URL[url];
+    if (it) return it;
+    var k = imgKey(url);
+    if (!k) return {};
+    for (var u in ITEMS_BY_URL) {
+      if (Object.prototype.hasOwnProperty.call(ITEMS_BY_URL, u) && imgKey(u) === k) return ITEMS_BY_URL[u];
+    }
+    return {};
+  }
+
   function openLB(url) {
     if (!url) return;
-    var it = ITEMS_BY_URL[url] || {};
+    var it = itemOfUrl(url);
     var old = $("#rk-lb");
     if (old) old.parentNode.removeChild(old);
     var d = document.createElement("div");
@@ -4939,6 +4952,7 @@
     }).join("");
 
     d.innerHTML = '<div class="rk-lb-stage" role="dialog" aria-label="榜单图片与打标信息">'
+      + '<aside class="rk-lb-hist" id="rk-lb-hist" aria-label="同款相近款跨期记录"></aside>'
       + '<aside class="rk-lb-side">'
       +   '<div class="rk-lb-sh"><span class="rk-lb-smark">◆</span>图片信息</div>'
       +   (meta ? '<div class="rk-lb-meta">' + meta + '</div>' : '')
@@ -4954,6 +4968,12 @@
       if (e.target === d || e.target.id === "rk-lb-close" || e.target.className === "rk-lb-close") closeLB();
     };
     document.addEventListener("keydown", lbEsc);
+    if (window.SameHistory) {
+      window.SameHistory.mount(d.querySelector("#rk-lb-hist"), {
+        url: url, title: it.title || "", table: "rank_items", source: "rank",
+        sizeType: SIZETYPE, periodLabel: it.period_label || "", onPick: openLB
+      });
+    }
   }
   function lbEsc(e) { if (e.key === "Escape") closeLB(); }
   function closeLB() {

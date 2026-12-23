@@ -5124,6 +5124,58 @@ async removeTrendRecord(id) {
     /* 上一次 listRankItems 是否因上限被截断（导出 / 核对时用来说清"数据不全"） */
     rankItemsTruncated() { return !!this._rankTruncated; },
 
+    /* 20261223D：同款 / 相似款「跨期记录」。
+       前台灯箱左侧要展示：这一款在其它周次 / 月份 / 营销节点里有没有出现过。
+       · image_url 完全相同 → 同款；title 相同（非空）→ 相似款
+       · 只在同一数据域（source）与同一尺码口径（sizeType）里查，不跨专区混算
+       · 不按期次 / 类目限制 —— 要的就是「所有期次」
+       · 任一列缺失（老库还没补 source / size_type）自动去掉该条件重试，不整体报错 */
+    async listRankItemHistory(opts) {
+      const o = opts || {};
+      const table = o.table === "event_items" ? "event_items" : "rank_items";
+      const url = String(o.imageUrl == null ? "" : o.imageUrl).trim();
+      const title = String(o.title == null ? "" : o.title).trim().slice(0, 120);
+      if (!url && !title) return [];
+      const cols = "id,image_url,title,site,period_label,period_type,category,leaf_category";
+      const szWant = o.sizeType ? String(o.sizeType) : "";
+      const srcWant = o.source ? String(o.source) : "";
+      let szOk = false, srcOk = false;
+      try { if (szWant) szOk = await this.rankSizeColumn(); } catch (e) { szOk = false; }
+      try { if (srcWant) srcOk = await this.rankSourceColumn(); } catch (e) { srcOk = false; }
+
+      const build = (field, val, useSrc, useSz) => {
+        let q = client.from(table).select(cols).eq(field, val);
+        if (useSrc && srcOk) q = this._srcCond(q, srcWant);
+        if (useSz && szOk) {
+          q = szWant === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
+        }
+        return q.order("id", { ascending: true }).limit(3000);
+      };
+      const ask = async (field, val) => {
+        const tries = [[true, true], [true, false], [false, false]];
+        for (let i = 0; i < tries.length; i++) {
+          const useSrc = tries[i][0], useSz = tries[i][1];
+          if (useSrc && !(srcWant && srcOk)) continue;
+          if (useSz && !(szWant && szOk)) continue;
+          try {
+            const { data, error } = await build(field, val, useSrc, useSz);
+            if (!error) return data || [];
+          } catch (e) { /* 试下一档 */ }
+        }
+        return [];
+      };
+
+      const out = [], seen = {};
+      const push = (rows) => {
+        (rows || []).forEach((r) => {
+          if (r && r.id != null && !seen[r.id]) { seen[r.id] = 1; out.push(r); }
+        });
+      };
+      if (url) push(await ask("image_url", url));
+      if (title && title.length >= 4) push(await ask("title", title));
+      return out;
+    },
+
     /* 按图片地址批量取「打标维度」：周对比分析报告要用它们做维度差异统计。
        只取分析需要的几列；表里没有的列不会出现在返回行里（报告会按"未打标"处理）。
        分片查询：地址列表可能上千条，一次性 in() 会超出请求长度。 */

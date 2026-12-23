@@ -392,7 +392,7 @@
   }          // { key, items }
   var ITEMS_BY_URL = {};     // 灯箱用：url → 条目
 
-  var BUILD = "20261223C";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261223D";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
 
   /* ---------------- 期次排序 ---------------- */
   function periodKey(p) {
@@ -4687,9 +4687,22 @@
     return bits;
   }
 
+  /* 20261223D：灯箱里「这一款」的取数——优先按地址精确命中，
+     点跨期记录跳回来时地址可能带后缀，再按 imgKey 归一兜一次底。 */
+  function itemOfUrl(url) {
+    var it = ITEMS_BY_URL[url];
+    if (it) return it;
+    var k = imgKey(url);
+    if (!k) return {};
+    for (var u in ITEMS_BY_URL) {
+      if (Object.prototype.hasOwnProperty.call(ITEMS_BY_URL, u) && imgKey(u) === k) return ITEMS_BY_URL[u];
+    }
+    return {};
+  }
+
   function openLB(url) {
     if (!url) return;
-    var it = ITEMS_BY_URL[url] || {};
+    var it = itemOfUrl(url);
     var old = $("#rk-lb");
     if (old) old.parentNode.removeChild(old);
     var d = document.createElement("div");
@@ -4702,6 +4715,7 @@
     }).join("");
 
     d.innerHTML = '<div class="rk-lb-stage" role="dialog" aria-label="榜单图片与打标信息">'
+      + '<aside class="rk-lb-hist" id="rk-lb-hist" aria-label="同款相近款跨期记录"></aside>'
       + '<aside class="rk-lb-side">'
       +   '<div class="rk-lb-sh"><span class="rk-lb-smark">◆</span>图片信息</div>'
       +   (meta ? '<div class="rk-lb-meta">' + meta + '</div>' : '')
@@ -4717,6 +4731,12 @@
       if (e.target === d || e.target.id === "rk-lb-close" || e.target.className === "rk-lb-close") closeLB();
     };
     document.addEventListener("keydown", lbEsc);
+    if (window.SameHistory) {
+      window.SameHistory.mount(d.querySelector("#rk-lb-hist"), {
+        url: url, title: it.title || "", table: "rank_items", source: "rhythm",
+        sizeType: SIZETYPE, periodLabel: it.period_label || "", onPick: openLB
+      });
+    }
   }
   function lbEsc(e) { if (e.key === "Escape") closeLB(); }
   function closeLB() {
