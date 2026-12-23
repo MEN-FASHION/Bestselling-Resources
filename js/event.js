@@ -86,7 +86,7 @@
   /* 20261129Q：空态的「体检结论」（库里到底有什么、在哪个专区 / 哪些节点 / 类目名叫什么） */
   var AUDIT_HINT = "";
   var PERIOD_FALLBACK = null;   // { asked:[], used:[] }：自动换过节点时记下来，工具条上说明
-  var BUILD = "20261223D";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261223E";   /* 前台脚本版本：空态/诊断里会显示，用于核对是不是旧缓存 */
   var MODE = "v";            // 默认「纵向 · 时间对比」；h=横向·国家对比 / v=纵向·时间对比 / c=横向·类目对比
   var CAT = ALL;
   var SEL_CATS = [];         // 横向·类目对比：并排显示的类目（1–4 个，列数 = 勾选数，可拖动换序）
@@ -5062,7 +5062,7 @@
     return bits;
   }
 
-  /* 20261223D：灯箱里「这一款」的取数——优先按地址精确命中，
+  /* 20261223E：灯箱里「这一款」的取数——优先按地址精确命中，
      点跨期记录跳回来时地址可能带后缀，再按 imgKey 归一兜一次底。 */
   function itemOfUrl(url) {
     var it = ITEMS_BY_URL[url];
@@ -5108,7 +5108,7 @@
     document.addEventListener("keydown", lbEsc);
     if (window.SameHistory) {
       window.SameHistory.mount(d.querySelector("#rk-lb-hist"), {
-        url: url, title: it.title || "", table: "event_items", source: "event",
+        url: url, title: it.title || "", category: it.leaf_category || "", table: "event_items", source: "event",
         sizeType: SIZETYPE, periodLabel: it.period_label || "", onPick: openLB
       });
     }

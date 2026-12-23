@@ -5124,7 +5124,7 @@ async removeTrendRecord(id) {
     /* 上一次 listRankItems 是否因上限被截断（导出 / 核对时用来说清"数据不全"） */
     rankItemsTruncated() { return !!this._rankTruncated; },
 
-    /* 20261223D：同款 / 相似款「跨期记录」。
+    /* 20261223E：同款 / 相似款「跨期记录」。
        前台灯箱左侧要展示：这一款在其它周次 / 月份 / 营销节点里有没有出现过。
        · image_url 完全相同 → 同款；title 相同（非空）→ 相似款
        · 只在同一数据域（source）与同一尺码口径（sizeType）里查，不跨专区混算
@@ -5135,7 +5135,8 @@ async removeTrendRecord(id) {
       const table = o.table === "event_items" ? "event_items" : "rank_items";
       const url = String(o.imageUrl == null ? "" : o.imageUrl).trim();
       const title = String(o.title == null ? "" : o.title).trim().slice(0, 120);
-      if (!url && !title) return [];
+      const cat = String(o.category == null ? "" : o.category).trim().slice(0, 80);
+      if (!url && !title && !cat) return [];
       const cols = "id,image_url,title,site,period_label,period_type,category,leaf_category";
       const szWant = o.sizeType ? String(o.sizeType) : "";
       const srcWant = o.source ? String(o.source) : "";
@@ -5173,6 +5174,32 @@ async removeTrendRecord(id) {
       };
       if (url) push(await ask("image_url", url));
       if (title && title.length >= 4) push(await ask("title", title));
+
+      /* 20261223E：同叶子类目下的候选池 —— 「相似款」要放宽阈值（同款不同色、
+         同风格不同图）只能靠同品类里横向比标题，所以把同类目最近的条目也取回来，
+         具体像不像由前端打分（title 词元重合度），这里不做判断。 */
+      if (cat) {
+        const catCols = cols;
+        const runCat = async () => {
+          const tries = [[true, true], [true, false], [false, false]];
+          for (let i = 0; i < tries.length; i++) {
+            const useSrc = tries[i][0], useSz = tries[i][1];
+            if (useSrc && !(srcWant && srcOk)) continue;
+            if (useSz && !(szWant && szOk)) continue;
+            try {
+              let q = client.from(table).select(catCols).eq("leaf_category", cat);
+              if (useSrc && srcOk) q = this._srcCond(q, srcWant);
+              if (useSz && szOk) {
+                q = szWant === "plus" ? q.eq("size_type", "plus") : q.or("size_type.eq.standard,size_type.is.null");
+              }
+              const { data, error } = await q.order("id", { ascending: false }).limit(1200);
+              if (!error) return data || [];
+            } catch (e) { /* 试下一档 */ }
+          }
+          return [];
+        };
+        push(await runCat());
+      }
       return out;
     },
 

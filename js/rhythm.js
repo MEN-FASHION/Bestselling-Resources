@@ -392,7 +392,7 @@
   }          // { key, items }
   var ITEMS_BY_URL = {};     // 灯箱用：url → 条目
 
-  var BUILD = "20261223D";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
+  var BUILD = "20261223E";   /* 前台脚本版本：界面上会显示，用于核对是不是旧缓存 */
 
   /* ---------------- 期次排序 ---------------- */
   function periodKey(p) {
@@ -4687,7 +4687,7 @@
     return bits;
   }
 
-  /* 20261223D：灯箱里「这一款」的取数——优先按地址精确命中，
+  /* 20261223E：灯箱里「这一款」的取数——优先按地址精确命中，
      点跨期记录跳回来时地址可能带后缀，再按 imgKey 归一兜一次底。 */
   function itemOfUrl(url) {
     var it = ITEMS_BY_URL[url];
@@ -4733,7 +4733,7 @@
     document.addEventListener("keydown", lbEsc);
     if (window.SameHistory) {
       window.SameHistory.mount(d.querySelector("#rk-lb-hist"), {
-        url: url, title: it.title || "", table: "rank_items", source: "rhythm",
+        url: url, title: it.title || "", category: it.leaf_category || "", table: "rank_items", source: "rhythm",
         sizeType: SIZETYPE, periodLabel: it.period_label || "", onPick: openLB
       });
     }
